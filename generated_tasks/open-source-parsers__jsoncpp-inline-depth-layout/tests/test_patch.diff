@@ -1,0 +1,528 @@
+diff --git a/src/test_lib_json/CMakeLists.txt b/src/test_lib_json/CMakeLists.txt
+index 1c3fce9..9530897 100644
+--- a/src/test_lib_json/CMakeLists.txt
++++ b/src/test_lib_json/CMakeLists.txt
+@@ -37,3 +37,12 @@ if(JSONCPP_WITH_POST_BUILD_UNITTEST)
+         COMMAND ${CMAKE_CROSSCOMPILING_EMULATOR} $<TARGET_FILE:jsoncpp_test>
+     )
+ endif()
++
++# Feature tests for this task (separate binary; see feature_test.cpp).
++add_executable(jsoncpp_feature_test EXCLUDE_FROM_ALL jsontest.cpp jsontest.h feature_test.cpp)
++if(BUILD_SHARED_LIBS)
++    target_link_libraries(jsoncpp_feature_test jsoncpp_lib)
++else()
++    target_link_libraries(jsoncpp_feature_test jsoncpp_static)
++endif()
++set_target_properties(jsoncpp_feature_test PROPERTIES OUTPUT_NAME jsoncpp_feature_test)
+diff --git a/src/test_lib_json/feature_test.cpp b/src/test_lib_json/feature_test.cpp
+new file mode 100644
+index 0000000..eb8a99a
+--- /dev/null
++++ b/src/test_lib_json/feature_test.cpp
+@@ -0,0 +1,505 @@
++// Feature tests for this task. Built as a separate binary so the existing suite
++// still builds and runs when the feature is missing.
++#include "jsontest.h"
++#include <json/json.h>
++#include <cmath>
++#include <cstring>
++#include <limits>
++#include <memory>
++#include <sstream>
++#include <string>
++#include <vector>
++
++static std::deque<JsonTest::TestCaseFactory> local_;
++#define JSONTEST_FIXTURE_LOCAL(FixtureType, name)                              \
++  JSONTEST_FIXTURE_V2(FixtureType, name, local_)
++
++class InlineDepthTest : public JsonTest::TestCase {};
++
++static Json::Value parseDoc(const char* doc) {
++  Json::CharReaderBuilder rb;
++  std::unique_ptr<Json::CharReader> reader(rb.newCharReader());
++  Json::Value v;
++  Json::String errs;
++  reader->parse(doc, doc + std::strlen(doc), &v, &errs);
++  return v;
++}
++
++static Json::String writeAtDepth(int depth, const Json::Value& v) {
++  Json::StreamWriterBuilder b;
++  b["inlineDepth"] = depth;
++  return Json::writeString(b, v);
++}
++
++static bool newWriterThrowsJsonException(const Json::StreamWriterBuilder& b) {
++  try {
++    std::unique_ptr<Json::StreamWriter> w(b.newStreamWriter());
++  } catch (const Json::Exception&) {
++    return true;
++  } catch (...) {
++    return false;
++  }
++  return false;
++}
++
++static bool writeStringThrowsJsonException(const Json::StreamWriterBuilder& b) {
++  try {
++    Json::writeString(b, Json::Value(1));
++  } catch (const Json::Exception&) {
++    return true;
++  } catch (...) {
++    return false;
++  }
++  return false;
++}
++
++static std::vector<Json::Value> invalidDepthValues() {
++  std::vector<Json::Value> bad;
++  bad.push_back(Json::Value("2"));
++  bad.push_back(Json::Value(true));
++  bad.push_back(Json::Value(1.5));
++  Json::Value arr(Json::arrayValue);
++  arr.append(1);
++  bad.push_back(arr);
++  Json::Value obj(Json::objectValue);
++  obj["d"] = 1;
++  bad.push_back(obj);
++  bad.push_back(Json::Value(Json::Int64(1) << 40));
++  bad.push_back(Json::Value(Json::UInt(3000000000u)));
++  return bad;
++}
++
++// covers: R1
++JSONTEST_FIXTURE_LOCAL(InlineDepthTest, defaultsSetMinusOne) {
++  Json::StreamWriterBuilder b;
++  JSONTEST_ASSERT(b.settings_.isMember("inlineDepth"));
++  JSONTEST_ASSERT(b.settings_["inlineDepth"].isInt());
++  JSONTEST_ASSERT_EQUAL(-1, b.settings_["inlineDepth"].asInt());
++  Json::Value s;
++  Json::StreamWriterBuilder::setDefaults(&s);
++  JSONTEST_ASSERT_EQUAL(-1, s["inlineDepth"].asInt());
++  JSONTEST_ASSERT(b.validate(nullptr));
++}
++
++// covers: R1
++JSONTEST_FIXTURE_LOCAL(InlineDepthTest, disabledValuesKeepExistingLayout) {
++  Json::Value v = parseDoc("{\"a\":[1,2],\"b\":{\"c\":true},\"e\":\"x\"}");
++  const Json::String expectedAll =
++      "{\n\t\"a\" : \n\t[\n\t\t1,\n\t\t2\n\t],\n\t\"b\" : \n\t{\n\t\t\"c\" : "
++      "true\n\t},\n\t\"e\" : \"x\"\n}";
++  const Json::String expectedNone =
++      "{\n\t\"a\" : [ 1, 2 ],\n\t\"b\" : \n\t{\n\t\t\"c\" : true\n\t},\n\t\"e\" "
++      ": \"x\"\n}";
++
++  Json::StreamWriterBuilder def;
++  JSONTEST_ASSERT_STRING_EQUAL(expectedAll, Json::writeString(def, v));
++  JSONTEST_ASSERT_STRING_EQUAL(expectedAll, writeAtDepth(-1, v));
++  JSONTEST_ASSERT_STRING_EQUAL(expectedAll, writeAtDepth(-7, v));
++
++  Json::StreamWriterBuilder nullB;
++  nullB["inlineDepth"] = Json::Value();
++  JSONTEST_ASSERT_STRING_EQUAL(expectedAll, Json::writeString(nullB, v));
++
++  Json::StreamWriterBuilder absent;
++  absent.settings_.removeMember("inlineDepth");
++  JSONTEST_ASSERT_STRING_EQUAL(expectedAll, Json::writeString(absent, v));
++
++  Json::StreamWriterBuilder none;
++  none["commentStyle"] = "None";
++  none["inlineDepth"] = -3;
++  JSONTEST_ASSERT_STRING_EQUAL(expectedNone, Json::writeString(none, v));
++
++  JSONTEST_ASSERT_STRING_EQUAL(expectedAll + "\n", v.toStyledString());
++}
++
++// covers: R2
++JSONTEST_FIXTURE_LOCAL(InlineDepthTest, invalidValuesThrow) {
++  std::vector<Json::Value> bad = invalidDepthValues();
++  for (const auto& badValue : bad) {
++    Json::StreamWriterBuilder b;
++    b["inlineDepth"] = badValue;
++    JSONTEST_ASSERT(newWriterThrowsJsonException(b));
++    JSONTEST_ASSERT(writeStringThrowsJsonException(b));
++  }
++}
++
++// covers: R2
++JSONTEST_FIXTURE_LOCAL(InlineDepthTest, validateRejectsInvalidValues) {
++  std::vector<Json::Value> bad = invalidDepthValues();
++  for (const auto& badValue : bad) {
++    Json::StreamWriterBuilder b;
++    b["inlineDepth"] = badValue;
++    JSONTEST_ASSERT(!b.validate(nullptr));
++    Json::Value invalid;
++    JSONTEST_ASSERT(!b.validate(&invalid));
++    JSONTEST_ASSERT(invalid.isMember("inlineDepth"));
++    JSONTEST_ASSERT(invalid["inlineDepth"] == badValue);
++  }
++}
++
++// covers: R2
++JSONTEST_FIXTURE_LOCAL(InlineDepthTest, validateAcceptsValidValues) {
++  std::vector<Json::Value> good;
++  good.push_back(Json::Value(-1));
++  good.push_back(Json::Value(0));
++  good.push_back(Json::Value(3));
++  good.push_back(Json::Value(-100));
++  good.push_back(Json::Value(2.0));
++  good.push_back(Json::Value(3u));
++  good.push_back(Json::Value());
++  for (const auto& g : good) {
++    Json::StreamWriterBuilder b;
++    b["inlineDepth"] = g;
++    JSONTEST_ASSERT(b.validate(nullptr));
++    Json::Value invalid;
++    JSONTEST_ASSERT(b.validate(&invalid));
++    JSONTEST_ASSERT(!invalid.isMember("inlineDepth"));
++    JSONTEST_ASSERT(!newWriterThrowsJsonException(b));
++  }
++
++  Json::StreamWriterBuilder withUnknown;
++  withUnknown["inlineDepth"] = 2;
++  withUnknown["foo"] = 1;
++  Json::Value invalid;
++  JSONTEST_ASSERT(!withUnknown.validate(&invalid));
++  JSONTEST_ASSERT(invalid.isMember("foo"));
++  JSONTEST_ASSERT(!invalid.isMember("inlineDepth"));
++
++  Json::StreamWriterBuilder both;
++  both["inlineDepth"] = "1";
++  both["foo"] = 1;
++  Json::Value invalid2;
++  JSONTEST_ASSERT(!both.validate(&invalid2));
++  JSONTEST_ASSERT(invalid2.isMember("foo"));
++  JSONTEST_ASSERT(invalid2.isMember("inlineDepth"));
++}
++
++// covers: R2, R4
++JSONTEST_FIXTURE_LOCAL(InlineDepthTest, integralRealMeansInt) {
++  Json::Value v = parseDoc("{\"a\":{\"b\":[1,[2]],\"c\":3}}");
++  Json::StreamWriterBuilder real;
++  real["inlineDepth"] = 2.0;
++  Json::StreamWriterBuilder integer;
++  integer["inlineDepth"] = 2;
++  const Json::String expected =
++      "{\n\t\"a\" : \n\t{\n\t\t\"b\" : [ 1, [ 2 ] ],\n\t\t\"c\" : 3\n\t}\n}";
++  JSONTEST_ASSERT_STRING_EQUAL(expected, Json::writeString(integer, v));
++  JSONTEST_ASSERT_STRING_EQUAL(expected, Json::writeString(real, v));
++}
++
++// covers: R3
++JSONTEST_FIXTURE_LOCAL(InlineDepthTest, emptyIndentationIgnoresSetting) {
++  Json::Value v = parseDoc("{\"a\":[1,2],\"b\":{\"c\":true}}");
++  const char* styles[] = {"All", "None"};
++  for (const char* style : styles) {
++    Json::StreamWriterBuilder off;
++    off["indentation"] = "";
++    off["commentStyle"] = style;
++    off["inlineDepth"] = -1;
++    const Json::String baseline = Json::writeString(off, v);
++    JSONTEST_ASSERT_STRING_EQUAL("{\"a\":[1,2],\"b\":{\"c\":true}}", baseline);
++    for (int d = 0; d < 4; ++d) {
++      Json::StreamWriterBuilder on;
++      on["indentation"] = "";
++      on["commentStyle"] = style;
++      on["inlineDepth"] = d;
++      JSONTEST_ASSERT_STRING_EQUAL(baseline, Json::writeString(on, v));
++    }
++  }
++}
++
++// covers: R4, R5, R6, R9
++JSONTEST_FIXTURE_LOCAL(InlineDepthTest, statementExamplesDepthOneAndZero) {
++  Json::Value v = parseDoc("{\"a\":[1,2],\"b\":{\"c\":true,\"d\":null},\"e\":\"x\"}");
++  JSONTEST_ASSERT_STRING_EQUAL(
++      "{\n\t\"a\" : [ 1, 2 ],\n\t\"b\" : { \"c\" : true, \"d\" : null },\n\t\"e\" "
++      ": \"x\"\n}",
++      writeAtDepth(1, v));
++  JSONTEST_ASSERT_STRING_EQUAL(
++      "{ \"a\" : [ 1, 2 ], \"b\" : { \"c\" : true, \"d\" : null }, \"e\" : \"x\" }",
++      writeAtDepth(0, v));
++}
++
++// covers: R4, R10
++JSONTEST_FIXTURE_LOCAL(InlineDepthTest, statementExampleDepthTwo) {
++  Json::Value v = parseDoc("{\"a\":{\"b\":[1,[2]],\"c\":3}}");
++  JSONTEST_ASSERT_STRING_EQUAL(
++      "{\n\t\"a\" : \n\t{\n\t\t\"b\" : [ 1, [ 2 ] ],\n\t\t\"c\" : 3\n\t}\n}",
++      writeAtDepth(2, v));
++}
++
++// covers: R6, R7, R9
++JSONTEST_FIXTURE_LOCAL(InlineDepthTest, yamlColonAndArrayElements) {
++  Json::Value v = parseDoc("[{\"k\":\"v\"},[]]");
++  Json::StreamWriterBuilder b;
++  b["inlineDepth"] = 1;
++  b["enableYAMLCompatibility"] = true;
++  JSONTEST_ASSERT_STRING_EQUAL("[\n\t{ \"k\": \"v\" },\n\t[]\n]",
++                               Json::writeString(b, v));
++  Json::Value v2 = parseDoc("{\"o\":{\"a\":[1,{\"b\":2}]}}");
++  b["inlineDepth"] = 0;
++  JSONTEST_ASSERT_STRING_EQUAL("{ \"o\": { \"a\": [ 1, { \"b\": 2 } ] } }",
++                               Json::writeString(b, v2));
++}
++
++// covers: R4, R9, R10
++JSONTEST_FIXTURE_LOCAL(InlineDepthTest, customIndentationPlacement) {
++  Json::Value v = parseDoc("{\"a\":[1],\"b\":2,\"c\":[[3,4],{\"d\":5}]}");
++  Json::StreamWriterBuilder b;
++  b["indentation"] = "  ";
++  b["inlineDepth"] = 2;
++  JSONTEST_ASSERT_STRING_EQUAL(
++      "{\n  \"a\" : \n  [\n    1\n  ],\n  \"b\" : 2,\n  \"c\" : \n  [\n    [ 3, "
++      "4 ],\n    { \"d\" : 5 }\n  ]\n}",
++      Json::writeString(b, v));
++  b["inlineDepth"] = 1;
++  JSONTEST_ASSERT_STRING_EQUAL(
++      "{\n  \"a\" : [ 1 ],\n  \"b\" : 2,\n  \"c\" : [ [ 3, 4 ], { \"d\" : 5 } "
++      "]\n}",
++      Json::writeString(b, v));
++}
++
++// covers: R6, R8
++JSONTEST_FIXTURE_LOCAL(InlineDepthTest, keyOrderAndEscaping) {
++  Json::Value v(Json::objectValue);
++  v["b"] = 4;
++  v["aa"] = 3;
++  v["a"] = 2;
++  v["B"] = 1;
++  JSONTEST_ASSERT_STRING_EQUAL(
++      "{ \"B\" : 1, \"a\" : 2, \"aa\" : 3, \"b\" : 4 }", writeAtDepth(0, v));
++
++  Json::Value u(Json::objectValue);
++  u["\xC3\xA9"] = "\xC3\xBC";
++  u["q\"\n"] = "t\t";
++  Json::StreamWriterBuilder plain;
++  plain["inlineDepth"] = 0;
++  JSONTEST_ASSERT_STRING_EQUAL(
++      "{ \"q\\\"\\n\" : \"t\\t\", \"\\u00e9\" : \"\\u00fc\" }",
++      Json::writeString(plain, u));
++  Json::StreamWriterBuilder utf;
++  utf["inlineDepth"] = 0;
++  utf["emitUTF8"] = true;
++  JSONTEST_ASSERT_STRING_EQUAL(
++      "{ \"q\\\"\\n\" : \"t\\t\", \"\xC3\xA9\" : \"\xC3\xBC\" }",
++      Json::writeString(utf, u));
++}
++
++// covers: R5, R7
++JSONTEST_FIXTURE_LOCAL(InlineDepthTest, deepNestingAndEmptyContainers) {
++  Json::Value v = parseDoc("[[1,[2,[]]],{},{\"a\":{}}]");
++  JSONTEST_ASSERT_STRING_EQUAL("[ [ 1, [ 2, [] ] ], {}, { \"a\" : {} } ]",
++                               writeAtDepth(0, v));
++  JSONTEST_ASSERT_STRING_EQUAL("[]", writeAtDepth(0, Json::Value(Json::arrayValue)));
++  JSONTEST_ASSERT_STRING_EQUAL("{}", writeAtDepth(0, Json::Value(Json::objectValue)));
++  Json::Value w = parseDoc("{\"e\":[],\"f\":{}}");
++  JSONTEST_ASSERT_STRING_EQUAL("{ \"e\" : [], \"f\" : {} }", writeAtDepth(0, w));
++}
++
++// covers: R7, R9
++JSONTEST_FIXTURE_LOCAL(InlineDepthTest, longInlineArrayIsNotWrapped) {
++  Json::Value v(Json::objectValue);
++  Json::Value& list = v["list"];
++  list = Json::Value(Json::arrayValue);
++  Json::String inner = "[ ";
++  for (int i = 0; i < 40; ++i) {
++    list.append(i);
++    if (i)
++      inner += ", ";
++    inner += std::to_string(i);
++  }
++  inner += " ]";
++  JSONTEST_ASSERT_STRING_EQUAL("{\n\t\"list\" : " + inner + "\n}",
++                               writeAtDepth(1, v));
++  Json::Value nested(Json::arrayValue);
++  nested.append(list);
++  nested.append(list);
++  JSONTEST_ASSERT_STRING_EQUAL("[ " + inner + ", " + inner + " ]",
++                               writeAtDepth(0, nested));
++}
++
++// covers: R8
++JSONTEST_FIXTURE_LOCAL(InlineDepthTest, scalarsMatchRegularWriter) {
++  std::vector<Json::Value> items;
++  items.push_back(Json::Value(-5));
++  items.push_back(Json::Value(Json::Value::maxUInt64));
++  items.push_back(Json::Value(true));
++  items.push_back(Json::Value(false));
++  items.push_back(Json::Value("a\"b\n\t\x01"));
++  items.push_back(Json::Value(3.14159265));
++  items.push_back(Json::Value(0.1));
++  items.push_back(Json::Value(1e300));
++  items.push_back(Json::Value(2.0));
++  items.push_back(Json::Value(123.456));
++
++  const char* precisionTypes[] = {"significant", "decimal"};
++  for (const char* pt : precisionTypes) {
++    Json::StreamWriterBuilder base;
++    base["precision"] = 4;
++    base["precisionType"] = pt;
++    base["inlineDepth"] = -1;
++    Json::Value arr(Json::arrayValue);
++    Json::String expected = "[ ";
++    for (size_t i = 0; i < items.size(); ++i) {
++      arr.append(items[i]);
++      if (i)
++        expected += ", ";
++      expected += Json::writeString(base, items[i]);
++    }
++    expected += " ]";
++    Json::StreamWriterBuilder b;
++    b.settings_ = base.settings_;
++    b["inlineDepth"] = 0;
++    JSONTEST_ASSERT_STRING_EQUAL(expected, Json::writeString(b, arr));
++  }
++
++  Json::Value obj(Json::objectValue);
++  obj["p"] = 3.14159;
++  Json::StreamWriterBuilder p3;
++  p3["precision"] = 3;
++  p3["inlineDepth"] = 0;
++  JSONTEST_ASSERT_STRING_EQUAL("{ \"p\" : 3.14 }", Json::writeString(p3, obj));
++}
++
++// covers: R8
++JSONTEST_FIXTURE_LOCAL(InlineDepthTest, specialFloatsInline) {
++  Json::Value arr(Json::arrayValue);
++  arr.append(Json::Value(std::numeric_limits<double>::quiet_NaN()));
++  arr.append(Json::Value(std::numeric_limits<double>::infinity()));
++  arr.append(Json::Value(-std::numeric_limits<double>::infinity()));
++  Json::StreamWriterBuilder special;
++  special["useSpecialFloats"] = true;
++  special["inlineDepth"] = 0;
++  JSONTEST_ASSERT_STRING_EQUAL("[ NaN, Infinity, -Infinity ]",
++                               Json::writeString(special, arr));
++
++  Json::StreamWriterBuilder regular;
++  regular["inlineDepth"] = -1;
++  Json::String expected = "[ ";
++  for (Json::ArrayIndex i = 0; i < arr.size(); ++i) {
++    if (i)
++      expected += ", ";
++    expected += Json::writeString(regular, arr[i]);
++  }
++  expected += " ]";
++  JSONTEST_ASSERT_STRING_EQUAL(expected, writeAtDepth(0, arr));
++}
++
++// covers: R8, R9
++JSONTEST_FIXTURE_LOCAL(InlineDepthTest, dropNullPlaceholdersInline) {
++  Json::Value v = parseDoc("[null,1]");
++  Json::StreamWriterBuilder b;
++  b["dropNullPlaceholders"] = true;
++  b["inlineDepth"] = 0;
++  JSONTEST_ASSERT_STRING_EQUAL("[ , 1 ]", Json::writeString(b, v));
++  Json::Value o = parseDoc("{\"a\":{\"n\":null,\"m\":[null]}}");
++  b["inlineDepth"] = 1;
++  JSONTEST_ASSERT_STRING_EQUAL("{\n\t\"a\" : { \"m\" : [  ], \"n\" :  }\n}",
++                               Json::writeString(b, o));
++  JSONTEST_ASSERT_STRING_EQUAL("[ null, 1 ]", writeAtDepth(0, v));
++}
++
++// covers: R10
++JSONTEST_FIXTURE_LOCAL(InlineDepthTest, commentNoneArraysWithContainerElements) {
++  Json::StreamWriterBuilder b;
++  b["commentStyle"] = "None";
++  b["inlineDepth"] = 1;
++  JSONTEST_ASSERT_STRING_EQUAL("[\n\t{ \"a\" : 1 },\n\t2\n]",
++                               Json::writeString(b, parseDoc("[{\"a\":1},2]")));
++  JSONTEST_ASSERT_STRING_EQUAL("[\n\t[ 1, 2 ],\n\t3\n]",
++                               Json::writeString(b, parseDoc("[[1,2],3]")));
++  JSONTEST_ASSERT_STRING_EQUAL("[ [], 3 ]",
++                               Json::writeString(b, parseDoc("[[],3]")));
++  b["inlineDepth"] = 2;
++  JSONTEST_ASSERT_STRING_EQUAL("{\n\t\"a\" : [ 1, 2 ]\n}",
++                               Json::writeString(b, parseDoc("{\"a\":[1,2]}")));
++}
++
++// covers: R4, R10
++JSONTEST_FIXTURE_LOCAL(InlineDepthTest, commentAllNonInlineArraysMultiline) {
++  Json::Value v = parseDoc("{\"a\":[1,2],\"b\":{\"c\":[3]}}");
++  JSONTEST_ASSERT_STRING_EQUAL(
++      "{\n\t\"a\" : \n\t[\n\t\t1,\n\t\t2\n\t],\n\t\"b\" : \n\t{\n\t\t\"c\" : [ 3 "
++      "]\n\t}\n}",
++      writeAtDepth(2, v));
++}
++
++// covers: R11, R12
++JSONTEST_FIXTURE_LOCAL(InlineDepthTest, statementCommentExample) {
++  Json::Value v = parseDoc("{\"x\":{\"y\":1},\"z\":[3]}");
++  v["x"].setComment(Json::String("// c"), Json::commentAfterOnSameLine);
++  JSONTEST_ASSERT_STRING_EQUAL(
++      "{\n\t\"x\" : \n\t{\n\t\t\"y\" : 1\n\t}, // c\n\t\"z\" : [ 3 ]\n}",
++      writeAtDepth(0, v));
++  Json::StreamWriterBuilder none;
++  none["commentStyle"] = "None";
++  none["inlineDepth"] = 0;
++  JSONTEST_ASSERT_STRING_EQUAL("{ \"x\" : { \"y\" : 1 }, \"z\" : [ 3 ] }",
++                               Json::writeString(none, v));
++}
++
++// covers: R11
++JSONTEST_FIXTURE_LOCAL(InlineDepthTest, deepDescendantCommentBlocksAncestors) {
++  Json::Value v = parseDoc("{\"a\":{\"b\":{\"c\":1},\"d\":[1,2]}}");
++  v["a"]["b"]["c"].setComment(Json::String("// z"),
++                              Json::commentAfterOnSameLine);
++  JSONTEST_ASSERT_STRING_EQUAL(
++      "{\n\t\"a\" : \n\t{\n\t\t\"b\" : \n\t\t{\n\t\t\t\"c\" : 1 // "
++      "z\n\t\t},\n\t\t\"d\" : [ 1, 2 ]\n\t}\n}",
++      writeAtDepth(0, v));
++}
++
++// covers: R11, R9
++JSONTEST_FIXTURE_LOCAL(InlineDepthTest, commentBeforeArrayElement) {
++  Json::Value v = parseDoc("[[1],[2]]");
++  v[1].setComment(Json::String("// hi"), Json::commentBefore);
++  JSONTEST_ASSERT_STRING_EQUAL("[\n\t[ 1 ],\n\t// hi\n\t[\n\t\t2\n\t]\n]",
++                               writeAtDepth(0, v));
++}
++
++// covers: R11, R12
++JSONTEST_FIXTURE_LOCAL(InlineDepthTest, rootCommentAfter) {
++  Json::Value v = parseDoc("{\"a\":1}");
++  v.setComment(Json::String("// end"), Json::commentAfter);
++  JSONTEST_ASSERT_STRING_EQUAL("{\n\t\"a\" : 1\n}\n// end", writeAtDepth(0, v));
++  Json::StreamWriterBuilder none;
++  none["commentStyle"] = "None";
++  none["inlineDepth"] = 0;
++  JSONTEST_ASSERT_STRING_EQUAL("{ \"a\" : 1 }", Json::writeString(none, v));
++}
++
++// covers: R13
++JSONTEST_FIXTURE_LOCAL(InlineDepthTest, writerReuseRestartsDepth) {
++  Json::StreamWriterBuilder b;
++  b["inlineDepth"] = 1;
++  std::unique_ptr<Json::StreamWriter> w(b.newStreamWriter());
++  Json::Value v1 = parseDoc("{\"a\":{\"b\":[1]}}");
++  Json::Value v2 = parseDoc("[[1],2]");
++  const Json::String e1 = "{\n\t\"a\" : { \"b\" : [ 1 ] }\n}";
++  const Json::String e2 = "[\n\t[ 1 ],\n\t2\n]";
++  for (int round = 0; round < 2; ++round) {
++    std::ostringstream o1;
++    w->write(v1, &o1);
++    JSONTEST_ASSERT_STRING_EQUAL(e1, Json::String(o1.str()));
++    std::ostringstream o2;
++    w->write(v2, &o2);
++    JSONTEST_ASSERT_STRING_EQUAL(e2, Json::String(o2.str()));
++  }
++}
++
++// covers: R4, R1
++JSONTEST_FIXTURE_LOCAL(InlineDepthTest, largeDepthAndScalarRoots) {
++  Json::Value v = parseDoc("{\"a\":[1,2],\"b\":{\"c\":true}}");
++  JSONTEST_ASSERT_STRING_EQUAL(writeAtDepth(-1, v), writeAtDepth(10, v));
++  JSONTEST_ASSERT_STRING_EQUAL("5", writeAtDepth(0, Json::Value(5)));
++  JSONTEST_ASSERT_STRING_EQUAL("\"s\"", writeAtDepth(0, Json::Value("s")));
++  JSONTEST_ASSERT_STRING_EQUAL("null", writeAtDepth(0, Json::Value()));
++}
++
++int main(int argc, const char* argv[]) {
++  JsonTest::Runner runner;
++  for (auto& local : local_) {
++    runner.add(local);
++  }
++  return runner.runCommandLine(argc, argv);
++}

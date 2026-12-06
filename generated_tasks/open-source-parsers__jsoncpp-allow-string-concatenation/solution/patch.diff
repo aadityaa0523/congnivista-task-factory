@@ -1,0 +1,124 @@
+diff --git a/include/json/reader.h b/include/json/reader.h
+index 7aa2271..68e7759 100644
+--- a/include/json/reader.h
++++ b/include/json/reader.h
+@@ -355,6 +355,9 @@ public:
+    * - `"skipBom": false or true`
+    *   - If true, if the input starts with the Unicode byte order mark (BOM),
+    *     it is skipped.
++   * - `"allowStringConcatenation": false or true`
++   *   - If true, string literals separated only by whitespace are read as a
++   *     single string (both keys and values), like C string literals.
+    *
+    * You can examine 'settings_` yourself to see the defaults. You can also
+    * write and read them just like any JSON Value.
+diff --git a/src/lib_json/json_reader.cpp b/src/lib_json/json_reader.cpp
+index 39ebcc6..2070696 100644
+--- a/src/lib_json/json_reader.cpp
++++ b/src/lib_json/json_reader.cpp
+@@ -856,6 +856,7 @@ public:
+   bool rejectDupKeys_;
+   bool allowSpecialFloats_;
+   bool skipBom_;
++  bool allowStringConcatenation_;
+   size_t stackLimit_;
+ }; // OurFeatures
+ 
+@@ -928,6 +929,7 @@ private:
+   bool readString();
+   bool readStringSingleQuote();
+   bool readNumber(bool checkInf);
++  bool decodeConcatenatedString(Token& token, String& decoded);
+   bool readValue();
+   bool readObject(Token& token);
+   bool readArray(Token& token);
+@@ -1447,7 +1449,7 @@ bool OurReader::readObject(Token& token) {
+       return true;
+     name.clear();
+     if (tokenName.type_ == tokenString) {
+-      if (!decodeString(tokenName, name))
++      if (!decodeConcatenatedString(tokenName, name))
+         return recoverFromError(tokenObjectEnd);
+     } else if (tokenName.type_ == tokenNumber && features_.allowNumericKeys_) {
+       Value numberName;
+@@ -1645,9 +1647,38 @@ bool OurReader::decodeDouble(Token& token, Value& decoded) {
+   return true;
+ }
+ 
++// Decodes the string token and, if allowStringConcatenation is enabled, any
++// string literals that follow it separated only by whitespace. On success the
++// token is extended to end at the last consumed piece.
++bool OurReader::decodeConcatenatedString(Token& token, String& decoded) {
++  if (!decodeString(token, decoded))
++    return false;
++  if (!features_.allowStringConcatenation_)
++    return true;
++  for (;;) {
++    const Location saved = current_;
++    skipSpaces();
++    if (current_ == end_ ||
++        !(*current_ == '"' ||
++          (*current_ == '\'' && features_.allowSingleQuotes_))) {
++      // Not followed by another string literal: un-read the whitespace.
++      current_ = saved;
++      return true;
++    }
++    Token piece;
++    if (!readToken(piece))
++      return addError("Missing closing quote in concatenated string", piece);
++    String pieceDecoded;
++    if (!decodeString(piece, pieceDecoded))
++      return false;
++    decoded += pieceDecoded;
++    token.end_ = piece.end_;
++  }
++}
++
+ bool OurReader::decodeString(Token& token) {
+   String decoded_string;
+-  if (!decodeString(token, decoded_string))
++  if (!decodeConcatenatedString(token, decoded_string))
+     return false;
+   Value decoded(decoded_string);
+   currentValue().swapPayload(decoded);
+@@ -1907,6 +1938,8 @@ CharReader* CharReaderBuilder::newCharReader() const {
+   features.rejectDupKeys_ = settings_["rejectDupKeys"].asBool();
+   features.allowSpecialFloats_ = settings_["allowSpecialFloats"].asBool();
+   features.skipBom_ = settings_["skipBom"].asBool();
++  features.allowStringConcatenation_ =
++      settings_["allowStringConcatenation"].asBool();
+   return new OurCharReader(collectComments, features);
+ }
+ 
+@@ -1924,6 +1957,7 @@ bool CharReaderBuilder::validate(Json::Value* invalid) const {
+       "rejectDupKeys",
+       "allowSpecialFloats",
+       "skipBom",
++      "allowStringConcatenation",
+   };
+   for (auto si = settings_.begin(); si != settings_.end(); ++si) {
+     auto key = si.name();
+@@ -1954,6 +1988,7 @@ void CharReaderBuilder::strictMode(Json::Value* settings) {
+   (*settings)["rejectDupKeys"] = true;
+   (*settings)["allowSpecialFloats"] = false;
+   (*settings)["skipBom"] = true;
++  (*settings)["allowStringConcatenation"] = false;
+   //! [CharReaderBuilderStrictMode]
+ }
+ // static
+@@ -1971,6 +2006,7 @@ void CharReaderBuilder::setDefaults(Json::Value* settings) {
+   (*settings)["rejectDupKeys"] = false;
+   (*settings)["allowSpecialFloats"] = false;
+   (*settings)["skipBom"] = true;
++  (*settings)["allowStringConcatenation"] = false;
+   //! [CharReaderBuilderDefaults]
+ }
+ // static
+@@ -1987,6 +2023,7 @@ void CharReaderBuilder::ecma404Mode(Json::Value* settings) {
+   (*settings)["rejectDupKeys"] = false;
+   (*settings)["allowSpecialFloats"] = false;
+   (*settings)["skipBom"] = false;
++  (*settings)["allowStringConcatenation"] = false;
+   //! [CharReaderBuilderECMA404Mode]
+ }
+ 

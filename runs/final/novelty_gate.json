@@ -1,0 +1,105 @@
+[
+ {
+  "slug": "allow-string-concatenation",
+  "axis": "reader-dialect",
+  "novelty_hits": {}
+ },
+ {
+  "slug": "allow-digit-separators",
+  "axis": "reader-dialect",
+  "novelty_hits": {}
+ },
+ {
+  "slug": "allow-newline-separators",
+  "axis": "reader-dialect",
+  "novelty_hits": {}
+ },
+ {
+  "slug": "max-string-length",
+  "axis": "reader-limits",
+  "novelty_hits": {}
+ },
+ {
+  "slug": "max-container-elements",
+  "axis": "reader-limits",
+  "novelty_hits": {}
+ },
+ {
+  "slug": "max-value-count",
+  "axis": "reader-limits",
+  "novelty_hits": {}
+ },
+ {
+  "slug": "align-member-values",
+  "axis": "writer-format",
+  "novelty_hits": {}
+ },
+ {
+  "slug": "inline-depth-layout",
+  "axis": "writer-format",
+  "novelty_hits": {}
+ },
+ {
+  "slug": "array-items-per-line",
+  "axis": "writer-format",
+  "novelty_hits": {}
+ },
+ {
+  "slug": "value-contains-pattern",
+  "axis": "value-algorithm",
+  "novelty_hits": {
+   "contains": [
+    "base tree",
+    "upstream master",
+    "commit after base",
+    "PR #1735",
+    "PR #1710",
+    "PR #1689",
+    "PR #1601",
+    "PR #607",
+    "PR #218",
+    "PR #84",
+    "PR #26"
+   ]
+  }
+ },
+ {
+  "slug": "natural-order-compare",
+  "axis": "value-algorithm",
+  "novelty_hits": {}
+ },
+ {
+  "slug": "value-prune-empty",
+  "axis": "value-algorithm",
+  "novelty_hits": {}
+ },
+ {
+  "slug": "value-at-offset",
+  "axis": "cross-module",
+  "novelty_hits": {}
+ },
+ {
+  "slug": "path-wildcard-resolve",
+  "axis": "cross-module",
+  "novelty_hits": {}
+ },
+ {
+  "slug": "path-quoted-keys",
+  "axis": "cross-module",
+  "novelty_hits": {
+   "toString": [
+    "base tree",
+    "upstream master",
+    "commit after base",
+    "PR #1686",
+    "PR #1246",
+    "PR #814",
+    "PR #707"
+   ],
+   "kindKey": [
+    "base tree",
+    "upstream master"
+   ]
+  }
+ }
+]

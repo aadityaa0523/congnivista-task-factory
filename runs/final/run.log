@@ -1,0 +1,55 @@
+no ANTHROPIC_API_KEY: skipping the Harbor benchmark rollouts (terminus-2 needs an API key)
+generation backend: claude-code
+18:54:25 18:54:25 max-string-length: writing spec and gold
+allow-string-concatenation: writing spec and gold
+18:58:15 allow-string-concatenation: validate #0 -> OK (oracle 1.0, nop 0.3333333333333333)
+18:59:25 max-string-length: validate #0 -> fail (oracle 0.8695652173913043, nop 0.21739130434782608)
+19:00:46 allow-string-concatenation: mutation 10/10 killed
+19:02:02 max-string-length: validate #1 -> OK (oracle 1.0, nop 0.21739130434782608)
+19:02:55 allow-string-concatenation: cheat probes blocked: True
+19:03:28 allow-string-concatenation: fairness audit found 0 issue(s)
+19:06:00 max-string-length: mutation 11/12 killed
+19:08:01 max-string-length: cheat probes blocked: True
+19:08:08 allow-string-concatenation: harbor oracle=1.0 nop=0.0
+19:08:08 align-member-values: writing spec and gold
+19:08:42 max-string-length: fairness audit found 0 issue(s)
+19:11:54 max-string-length: harbor oracle=1.0 nop=0.0
+19:11:54 natural-order-compare: writing spec and gold
+19:12:53 align-member-values: validate #0 -> OK (oracle 1.0, nop 0.13043478260869565)
+19:14:35 align-member-values: mutation 2/6 killed
+19:16:40 align-member-values: validate #0 -> OK (oracle 1.0, nop 0.0)
+19:19:01 natural-order-compare: validate #0 -> fail (oracle 0.9565217391304348, nop 0.0)
+19:19:22 align-member-values: mutation 2/6 killed
+19:19:22 align-member-values: FAILED: mutation score 0.333 still below 0.8 after strengthening the tests
+19:19:22 inline-depth-layout: writing spec and gold
+19:21:31 natural-order-compare: validate #1 -> OK (oracle 1.0, nop 0.0)
+tests: Claude Code error (You've hit your session limit · resets 8:10pm (Asia/Kolkata)); retrying in 15 min
+19:24:02 natural-order-compare: mutation 7/9 killed
+repair: Claude Code error (You've hit your session limit · resets 8:10pm (Asia/Kolkata)); retrying in 15 min
+tests: Claude Code error (You've hit your session limit · resets 8:10pm (Asia/Kolkata)); retrying in 15 min
+repair: Claude Code error (You've hit your session limit · resets 8:10pm (Asia/Kolkata)); retrying in 15 min
+tests: Claude Code error (You've hit your session limit · resets 8:10pm (Asia/Kolkata)); retrying in 15 min
+repair: Claude Code error (You've hit your session limit · resets 8:10pm (Asia/Kolkata)); retrying in 15 min
+tests: Claude Code error (You've hit your session limit · resets 8:10pm (Asia/Kolkata)); retrying in 15 min
+repair: Claude Code error (You've hit your session limit · resets 8:10pm (Asia/Kolkata)); retrying in 15 min
+20:25:01 natural-order-compare: validate #0 -> OK (oracle 1.0, nop 0.0)
+20:26:31 natural-order-compare: mutation 7/9 killed
+20:26:31 natural-order-compare: FAILED: mutation score 0.778 still below 0.8 after strengthening the tests
+20:26:31 value-prune-empty: writing spec and gold
+20:26:40 inline-depth-layout: validate #0 -> OK (oracle 1.0, nop 0.16)
+20:28:07 inline-depth-layout: mutation 11/12 killed
+20:28:55 inline-depth-layout: cheat probes blocked: True
+20:29:47 inline-depth-layout: fairness audit found 0 issue(s)
+20:30:16 value-prune-empty: validate #0 -> OK (oracle 1.0, nop 0.0)
+20:32:22 inline-depth-layout: harbor oracle=1.0 nop=0.0
+20:32:22 value-at-offset: writing spec and gold
+20:35:46 value-at-offset: validate #0 -> OK (oracle 1.0, nop 0.0)
+20:36:20 value-at-offset: mutation 3/3 killed
+20:37:03 value-at-offset: cheat probes blocked: True
+20:37:45 value-at-offset: fairness audit found 0 issue(s)
+20:39:20 value-at-offset: harbor oracle=1.0 nop=0.0
+20:41:36 value-prune-empty: mutation 10/11 killed
+20:42:21 value-prune-empty: cheat probes blocked: True
+20:42:44 value-prune-empty: fairness audit found 0 issue(s)
+20:44:27 value-prune-empty: harbor oracle=1.0 nop=0.0
+5 valid task(s) written to generated_tasks/

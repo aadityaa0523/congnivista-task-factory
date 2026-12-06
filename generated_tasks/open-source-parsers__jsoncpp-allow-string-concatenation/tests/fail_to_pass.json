@@ -1,0 +1,20 @@
+[
+ "feature::StringConcatTest/defaultSettingIsFalse",
+ "feature::StringConcatTest/presetFunctionsSetFalse",
+ "feature::StringConcatTest/validateAcceptsKey",
+ "feature::StringConcatTest/arrayElementsConcatenate",
+ "feature::StringConcatTest/noWhitespaceAndAllWhitespaceKinds",
+ "feature::StringConcatTest/objectMemberValues",
+ "feature::StringConcatTest/rootStringWithFailIfExtra",
+ "feature::StringConcatTest/rootStringWithoutFailIfExtra",
+ "feature::StringConcatTest/objectKeysConcatenate",
+ "feature::StringConcatTest/keysAndValuesBothConcatenate",
+ "feature::StringConcatTest/commentAfterLastPieceIsFine",
+ "feature::StringConcatTest/escapesDecodedPerPiece",
+ "feature::StringConcatTest/singleQuotesMixed",
+ "feature::StringConcatTest/emptyPieces",
+ "feature::StringConcatTest/offsetsSpanAllPieces",
+ "feature::StringConcatTest/rootOffsetsSpanAllPieces",
+ "feature::StringConcatTest/rejectDupKeysUsesJoinedKey",
+ "feature::StringConcatTest/nestedAndTrailingComma"
+]

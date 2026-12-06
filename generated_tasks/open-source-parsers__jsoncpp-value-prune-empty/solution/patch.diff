@@ -1,0 +1,114 @@
+diff --git a/include/json/value.h b/include/json/value.h
+index f14a71c..507b141 100644
+--- a/include/json/value.h
++++ b/include/json/value.h
+@@ -144,6 +144,17 @@ enum PrecisionType {
+   decimalPlaces          ///< we set max number of digits after "." in string
+ };
+ 
++/** \brief Categories of values removed by Value::prune().
++ *
++ * Combine with bitwise OR.
++ */
++enum PruneOption {
++  pruneNulls = 1,        ///< remove null members/elements
++  pruneEmptyArrays = 2,  ///< remove empty array members/elements
++  pruneEmptyObjects = 4, ///< remove empty object members/elements
++  pruneEmptyStrings = 8  ///< remove empty string members/elements
++};
++
+ /** \brief Lightweight wrapper to tag static string.
+  *
+  * Value constructor and objectValue member assignment takes advantage of the
+@@ -636,6 +647,16 @@ public:
+    */
+   bool removeIndex(ArrayIndex index, Value* removed);
+ 
++  /** \brief Recursively remove object members and array elements matching
++   * the categories selected by 'options' (a bitwise OR of PruneOption).
++   *
++   * Children are pruned before they are tested, so containers that become
++   * empty are removed too when their category is selected. Arrays are
++   * compacted in order. The receiver itself is never removed.
++   * \return the number of removed members/elements, at all depths.
++   */
++  ArrayIndex prune(unsigned options);
++
+ #ifdef JSONCPP_HAS_STRING_VIEW
+   /// Return true if the object has a member named key.
+   /// \param key may contain embedded nulls.
+diff --git a/src/lib_json/json_value.cpp b/src/lib_json/json_value.cpp
+index ac88109..8bb1197 100644
+--- a/src/lib_json/json_value.cpp
++++ b/src/lib_json/json_value.cpp
+@@ -1318,6 +1318,70 @@ bool Value::removeIndex(ArrayIndex index, Value* removed) {
+   return true;
+ }
+ 
++static bool isPrunable(const Value& value, unsigned options) {
++  switch (value.type()) {
++  case nullValue:
++    return (options & pruneNulls) != 0;
++  case arrayValue:
++    return (options & pruneEmptyArrays) != 0 && value.size() == 0;
++  case objectValue:
++    return (options & pruneEmptyObjects) != 0 && value.size() == 0;
++  case stringValue: {
++    if ((options & pruneEmptyStrings) == 0)
++      return false;
++    char const* begin;
++    char const* end;
++    if (!value.getString(&begin, &end))
++      return true;
++    return begin == end;
++  }
++  default:
++    break;
++  }
++  return false;
++}
++
++ArrayIndex Value::prune(unsigned options) {
++  if (options == 0)
++    return 0;
++  ArrayIndex removed = 0;
++  switch (type()) {
++  case objectValue: {
++    auto it = value_.map_->begin();
++    while (it != value_.map_->end()) {
++      removed += it->second.prune(options);
++      if (isPrunable(it->second, options)) {
++        it = value_.map_->erase(it);
++        ++removed;
++      } else {
++        ++it;
++      }
++    }
++  } break;
++  case arrayValue: {
++    ArrayIndex const oldSize = size();
++    ObjectValues kept;
++    ArrayIndex next = 0;
++    for (ArrayIndex index = 0; index < oldSize; ++index) {
++      Value element;
++      auto it = value_.map_->find(CZString(index));
++      if (it != value_.map_->end())
++        element = std::move(it->second);
++      removed += element.prune(options);
++      if (isPrunable(element, options)) {
++        ++removed;
++        continue;
++      }
++      kept.emplace(CZString(next++), std::move(element));
++    }
++    value_.map_->swap(kept);
++  } break;
++  default:
++    break;
++  }
++  return removed;
++}
++
+ bool Value::isMember(char const* begin, char const* end) const {
+   Value const* value = find(begin, end);
+   return nullptr != value;

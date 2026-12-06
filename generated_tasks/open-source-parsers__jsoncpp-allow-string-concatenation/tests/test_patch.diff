@@ -1,0 +1,529 @@
+diff --git a/src/test_lib_json/CMakeLists.txt b/src/test_lib_json/CMakeLists.txt
+index 1c3fce9..9530897 100644
+--- a/src/test_lib_json/CMakeLists.txt
++++ b/src/test_lib_json/CMakeLists.txt
+@@ -37,3 +37,12 @@ if(JSONCPP_WITH_POST_BUILD_UNITTEST)
+         COMMAND ${CMAKE_CROSSCOMPILING_EMULATOR} $<TARGET_FILE:jsoncpp_test>
+     )
+ endif()
++
++# Feature tests for this task (separate binary; see feature_test.cpp).
++add_executable(jsoncpp_feature_test EXCLUDE_FROM_ALL jsontest.cpp jsontest.h feature_test.cpp)
++if(BUILD_SHARED_LIBS)
++    target_link_libraries(jsoncpp_feature_test jsoncpp_lib)
++else()
++    target_link_libraries(jsoncpp_feature_test jsoncpp_static)
++endif()
++set_target_properties(jsoncpp_feature_test PROPERTIES OUTPUT_NAME jsoncpp_feature_test)
+diff --git a/src/test_lib_json/feature_test.cpp b/src/test_lib_json/feature_test.cpp
+new file mode 100644
+index 0000000..74a2ff0
+--- /dev/null
++++ b/src/test_lib_json/feature_test.cpp
+@@ -0,0 +1,506 @@
++// Feature tests for this task. Built as a separate binary so the existing suite
++// still builds and runs when the feature is missing.
++#include "jsontest.h"
++#include <json/json.h>
++#include <cmath>
++#include <cstring>
++#include <limits>
++#include <memory>
++#include <sstream>
++#include <string>
++#include <vector>
++
++static std::deque<JsonTest::TestCaseFactory> local_;
++#define JSONTEST_FIXTURE_LOCAL(FixtureType, name)                              \
++  JSONTEST_FIXTURE_V2(FixtureType, name, local_)
++
++class StringConcatTest : public JsonTest::TestCase {
++public:
++  static Json::CharReaderBuilder concatBuilder() {
++    Json::CharReaderBuilder b;
++    b["allowStringConcatenation"] = true;
++    return b;
++  }
++
++  static bool parseWith(const Json::CharReaderBuilder& b,
++                        const std::string& doc, Json::Value* root) {
++    std::unique_ptr<Json::CharReader> reader(b.newCharReader());
++    Json::String errs;
++    return reader->parse(doc.data(), doc.data() + doc.size(), root, &errs);
++  }
++
++  void compareMeta(const Json::Value& a, const Json::Value& b) {
++    JSONTEST_ASSERT_EQUAL(a.getOffsetStart(), b.getOffsetStart());
++    JSONTEST_ASSERT_EQUAL(a.getOffsetLimit(), b.getOffsetLimit());
++    const Json::CommentPlacement places[] = {Json::commentBefore,
++                                             Json::commentAfterOnSameLine,
++                                             Json::commentAfter};
++    for (auto p : places) {
++      JSONTEST_ASSERT_EQUAL(a.hasComment(p), b.hasComment(p));
++      JSONTEST_ASSERT_STRING_EQUAL(a.getComment(p), b.getComment(p));
++    }
++    if ((a.isArray() && b.isArray()) || (a.isObject() && b.isObject())) {
++      JSONTEST_ASSERT_EQUAL(a.size(), b.size());
++      if (a.size() != b.size())
++        return;
++      auto ia = a.begin();
++      auto ib = b.begin();
++      for (; ia != a.end() && ib != b.end(); ++ia, ++ib)
++        compareMeta(*ia, *ib);
++    }
++  }
++
++  void checkSameAsDisabled(const std::string& doc) {
++    Json::CharReaderBuilder off;
++    off["allowStringConcatenation"] = false;
++    Json::CharReaderBuilder on = concatBuilder();
++    Json::Value rOff;
++    Json::Value rOn;
++    bool okOff = parseWith(off, doc, &rOff);
++    bool okOn = parseWith(on, doc, &rOn);
++    JSONTEST_ASSERT_EQUAL(okOff, okOn) << "doc: " << doc;
++    if (okOff && okOn) {
++      JSONTEST_ASSERT(rOff == rOn) << "doc: " << doc;
++      compareMeta(rOff, rOn);
++    }
++  }
++};
++
++// covers: R1
++JSONTEST_FIXTURE_LOCAL(StringConcatTest, defaultSettingIsFalse) {
++  Json::CharReaderBuilder b;
++  JSONTEST_ASSERT(b.settings_.isMember("allowStringConcatenation"));
++  JSONTEST_ASSERT(b.settings_["allowStringConcatenation"].isBool());
++  JSONTEST_ASSERT_EQUAL(false, b.settings_["allowStringConcatenation"].asBool());
++}
++
++// covers: R1
++JSONTEST_FIXTURE_LOCAL(StringConcatTest, presetFunctionsSetFalse) {
++  {
++    Json::Value s;
++    s["allowStringConcatenation"] = true;
++    Json::CharReaderBuilder::setDefaults(&s);
++    JSONTEST_ASSERT(s["allowStringConcatenation"].isBool());
++    JSONTEST_ASSERT_EQUAL(false, s["allowStringConcatenation"].asBool());
++  }
++  {
++    Json::Value s;
++    s["allowStringConcatenation"] = true;
++    Json::CharReaderBuilder::strictMode(&s);
++    JSONTEST_ASSERT(s["allowStringConcatenation"].isBool());
++    JSONTEST_ASSERT_EQUAL(false, s["allowStringConcatenation"].asBool());
++  }
++  {
++    Json::Value s;
++    s["allowStringConcatenation"] = true;
++    Json::CharReaderBuilder::ecma404Mode(&s);
++    JSONTEST_ASSERT(s["allowStringConcatenation"].isBool());
++    JSONTEST_ASSERT_EQUAL(false, s["allowStringConcatenation"].asBool());
++  }
++}
++
++// covers: R1
++JSONTEST_FIXTURE_LOCAL(StringConcatTest, validateAcceptsKey) {
++  Json::CharReaderBuilder b;
++  b["allowStringConcatenation"] = true;
++  Json::Value invalid;
++  JSONTEST_ASSERT(b.validate(&invalid));
++  JSONTEST_ASSERT(!invalid.isMember("allowStringConcatenation"));
++  JSONTEST_ASSERT(invalid.empty());
++  JSONTEST_ASSERT(b.validate(nullptr));
++
++  Json::CharReaderBuilder d;
++  Json::Value invalid2;
++  JSONTEST_ASSERT(d.validate(&invalid2));
++  JSONTEST_ASSERT(invalid2.empty());
++  JSONTEST_ASSERT(d.validate(nullptr));
++}
++
++// covers: R2, R1
++JSONTEST_FIXTURE_LOCAL(StringConcatTest, disabledRejectsAdjacentStrings) {
++  Json::CharReaderBuilder b;
++  Json::Value root;
++  JSONTEST_ASSERT(!parseWith(b, "[\"a\" \"b\"]", &root));
++
++  Json::CharReaderBuilder explicitOff;
++  explicitOff["allowStringConcatenation"] = false;
++  Json::Value root2;
++  JSONTEST_ASSERT(!parseWith(explicitOff, "[\"a\" \"b\"]", &root2));
++
++  Json::CharReaderBuilder missing;
++  missing.settings_.removeMember("allowStringConcatenation");
++  Json::Value root3;
++  JSONTEST_ASSERT(!parseWith(missing, "[\"a\" \"b\"]", &root3));
++
++  Json::CharReaderBuilder strict;
++  Json::CharReaderBuilder::strictMode(&strict.settings_);
++  Json::Value root4;
++  JSONTEST_ASSERT(!parseWith(strict, "[\"a\" \"b\"]", &root4));
++}
++
++// covers: R3
++JSONTEST_FIXTURE_LOCAL(StringConcatTest, arrayElementsConcatenate) {
++  Json::CharReaderBuilder b = concatBuilder();
++  {
++    Json::Value root;
++    JSONTEST_ASSERT(parseWith(b, "[\"a\" \"b\" \"c\"]", &root));
++    JSONTEST_ASSERT(root.isArray());
++    JSONTEST_ASSERT_EQUAL(1u, root.size());
++    JSONTEST_ASSERT_STRING_EQUAL("abc", root[0].asString());
++  }
++  {
++    Json::Value root;
++    JSONTEST_ASSERT(parseWith(b, "[\"a\"\n\t\"b\", \"c\"]", &root));
++    JSONTEST_ASSERT(root.isArray());
++    JSONTEST_ASSERT_EQUAL(2u, root.size());
++    JSONTEST_ASSERT_STRING_EQUAL("ab", root[0].asString());
++    JSONTEST_ASSERT_STRING_EQUAL("c", root[1].asString());
++  }
++  {
++    Json::Value root;
++    JSONTEST_ASSERT(parseWith(b, "[\"hello, \" \"world\", \"x\"]", &root));
++    JSONTEST_ASSERT_EQUAL(2u, root.size());
++    JSONTEST_ASSERT_STRING_EQUAL("hello, world", root[0].asString());
++    JSONTEST_ASSERT_STRING_EQUAL("x", root[1].asString());
++  }
++}
++
++// covers: R3
++JSONTEST_FIXTURE_LOCAL(StringConcatTest, noWhitespaceAndAllWhitespaceKinds) {
++  Json::CharReaderBuilder b = concatBuilder();
++  {
++    Json::Value root;
++    JSONTEST_ASSERT(parseWith(b, "\"a\"\"b\"", &root));
++    JSONTEST_ASSERT(root.isString());
++    JSONTEST_ASSERT_STRING_EQUAL("ab", root.asString());
++  }
++  {
++    Json::Value root;
++    JSONTEST_ASSERT(parseWith(b, "[\"a\" \t\r\n\"b\"\r\n\"c\"]", &root));
++    JSONTEST_ASSERT_EQUAL(1u, root.size());
++    JSONTEST_ASSERT_STRING_EQUAL("abc", root[0].asString());
++  }
++}
++
++// covers: R3
++JSONTEST_FIXTURE_LOCAL(StringConcatTest, objectMemberValues) {
++  Json::CharReaderBuilder b = concatBuilder();
++  Json::Value root;
++  JSONTEST_ASSERT(parseWith(b, "{\"k\": \"x\" \"y\", \"m\": \"z\"}", &root));
++  JSONTEST_ASSERT(root.isObject());
++  JSONTEST_ASSERT_EQUAL(2u, root.size());
++  JSONTEST_ASSERT_STRING_EQUAL("xy", root["k"].asString());
++  JSONTEST_ASSERT_STRING_EQUAL("z", root["m"].asString());
++}
++
++// covers: R4
++JSONTEST_FIXTURE_LOCAL(StringConcatTest, rootStringWithFailIfExtra) {
++  Json::CharReaderBuilder b = concatBuilder();
++  b["failIfExtra"] = true;
++  {
++    Json::Value root;
++    JSONTEST_ASSERT(parseWith(b, "\"x\"   \"y\"", &root));
++    JSONTEST_ASSERT(root.isString());
++    JSONTEST_ASSERT_STRING_EQUAL("xy", root.asString());
++  }
++  {
++    Json::Value root;
++    JSONTEST_ASSERT(!parseWith(b, "\"x\" \"y\" 1", &root));
++  }
++}
++
++// covers: R4
++JSONTEST_FIXTURE_LOCAL(StringConcatTest, rootStringWithoutFailIfExtra) {
++  Json::CharReaderBuilder b = concatBuilder();
++  Json::Value root;
++  JSONTEST_ASSERT(parseWith(b, "\"x\"\n\"y\"\n", &root));
++  JSONTEST_ASSERT(root.isString());
++  JSONTEST_ASSERT_STRING_EQUAL("xy", root.asString());
++}
++
++// covers: R5
++JSONTEST_FIXTURE_LOCAL(StringConcatTest, objectKeysConcatenate) {
++  Json::CharReaderBuilder b = concatBuilder();
++  Json::Value root;
++  JSONTEST_ASSERT(parseWith(b, "{\"a\" \"b\": 1}", &root));
++  JSONTEST_ASSERT(root.isObject());
++  JSONTEST_ASSERT_EQUAL(1u, root.size());
++  JSONTEST_ASSERT(root.isMember("ab"));
++  JSONTEST_ASSERT(!root.isMember("a"));
++  JSONTEST_ASSERT(!root.isMember("b"));
++  JSONTEST_ASSERT_EQUAL(1, root["ab"].asInt());
++}
++
++// covers: R5, R3
++JSONTEST_FIXTURE_LOCAL(StringConcatTest, keysAndValuesBothConcatenate) {
++  Json::CharReaderBuilder b = concatBuilder();
++  Json::Value root;
++  JSONTEST_ASSERT(
++      parseWith(b, "{\"k\"\n\"e\"\"y\" : \"v\" \"a\" \"l\", \"z\": 2}", &root));
++  JSONTEST_ASSERT_EQUAL(2u, root.size());
++  JSONTEST_ASSERT(root.isMember("key"));
++  JSONTEST_ASSERT_STRING_EQUAL("val", root["key"].asString());
++  JSONTEST_ASSERT_EQUAL(2, root["z"].asInt());
++}
++
++// covers: R6
++JSONTEST_FIXTURE_LOCAL(StringConcatTest, commentsBreakConcatenation) {
++  Json::CharReaderBuilder b = concatBuilder();
++  b["allowComments"] = true;
++  {
++    Json::Value root;
++    JSONTEST_ASSERT(!parseWith(b, "[\"a\" /*c*/ \"b\"]", &root));
++  }
++  {
++    Json::Value root;
++    JSONTEST_ASSERT(!parseWith(b, "[\"a\" // c\n \"b\"]", &root));
++  }
++  {
++    Json::Value root;
++    JSONTEST_ASSERT(!parseWith(b, "{\"a\" /*c*/ \"b\": 1}", &root));
++  }
++}
++
++// covers: R6, R3
++JSONTEST_FIXTURE_LOCAL(StringConcatTest, commentAfterLastPieceIsFine) {
++  Json::CharReaderBuilder b = concatBuilder();
++  b["allowComments"] = true;
++  Json::Value root;
++  JSONTEST_ASSERT(parseWith(b, "[\"a\" \"b\" /* c */ , \"d\"]", &root));
++  JSONTEST_ASSERT_EQUAL(2u, root.size());
++  JSONTEST_ASSERT_STRING_EQUAL("ab", root[0].asString());
++  JSONTEST_ASSERT_STRING_EQUAL("d", root[1].asString());
++}
++
++// covers: R7
++JSONTEST_FIXTURE_LOCAL(StringConcatTest, escapesDecodedPerPiece) {
++  Json::CharReaderBuilder b = concatBuilder();
++  {
++    Json::Value root;
++    JSONTEST_ASSERT(parseWith(b, "[\"a\\n\" \"A\"]", &root));
++    JSONTEST_ASSERT_EQUAL(1u, root.size());
++    Json::String s = root[0].asString();
++    JSONTEST_ASSERT_EQUAL(3u, s.size());
++    JSONTEST_ASSERT_STRING_EQUAL(Json::String("a\nA"), s);
++  }
++  {
++    Json::Value root;
++    JSONTEST_ASSERT(parseWith(b, "[\"\\ud83d\\ude00\" \"x\"]", &root));
++    JSONTEST_ASSERT_STRING_EQUAL("\xF0\x9F\x98\x80x", root[0].asString());
++  }
++}
++
++// covers: R7
++JSONTEST_FIXTURE_LOCAL(StringConcatTest, badPiecesFail) {
++  Json::CharReaderBuilder b = concatBuilder();
++  {
++    Json::Value root;
++    JSONTEST_ASSERT(!parseWith(b, "[\"\\ud83d\" \"\\ude00\"]", &root));
++  }
++  {
++    Json::Value root;
++    JSONTEST_ASSERT(!parseWith(b, "[\"\\ud83d\"]", &root));
++  }
++  {
++    Json::Value root;
++    JSONTEST_ASSERT(!parseWith(b, "[\"a\" \"\\q\"]", &root));
++  }
++  {
++    Json::Value root;
++    JSONTEST_ASSERT(!parseWith(b, "[\"\\q\" \"a\"]", &root));
++  }
++  {
++    Json::Value root;
++    std::string doc = "[\"a\" \"b";
++    doc += '\x01';
++    doc += "\"]";
++    JSONTEST_ASSERT(!parseWith(b, doc, &root));
++  }
++}
++
++// covers: R8
++JSONTEST_FIXTURE_LOCAL(StringConcatTest, singleQuotesMixed) {
++  Json::CharReaderBuilder b = concatBuilder();
++  b["allowSingleQuotes"] = true;
++  {
++    Json::Value root;
++    JSONTEST_ASSERT(parseWith(b, "[\"a\" 'b']", &root));
++    JSONTEST_ASSERT_EQUAL(1u, root.size());
++    JSONTEST_ASSERT_STRING_EQUAL("ab", root[0].asString());
++  }
++  {
++    Json::Value root;
++    JSONTEST_ASSERT(parseWith(b, "['a' \"b\"]", &root));
++    JSONTEST_ASSERT_EQUAL(1u, root.size());
++    JSONTEST_ASSERT_STRING_EQUAL("ab", root[0].asString());
++  }
++  {
++    Json::Value root;
++    JSONTEST_ASSERT(parseWith(b, "{'a' \"b\": 1}", &root));
++    JSONTEST_ASSERT_EQUAL(1u, root.size());
++    JSONTEST_ASSERT(root.isMember("ab"));
++    JSONTEST_ASSERT_EQUAL(1, root["ab"].asInt());
++  }
++}
++
++// covers: R8
++JSONTEST_FIXTURE_LOCAL(StringConcatTest, singleQuotesDisallowed) {
++  Json::CharReaderBuilder b = concatBuilder();
++  b["allowSingleQuotes"] = false;
++  Json::Value root;
++  JSONTEST_ASSERT(!parseWith(b, "[\"a\" 'b']", &root));
++}
++
++// covers: R9
++JSONTEST_FIXTURE_LOCAL(StringConcatTest, emptyPieces) {
++  Json::CharReaderBuilder b = concatBuilder();
++  {
++    Json::Value root;
++    JSONTEST_ASSERT(parseWith(b, "[\"\" \"\"]", &root));
++    JSONTEST_ASSERT_EQUAL(1u, root.size());
++    JSONTEST_ASSERT(root[0].isString());
++    JSONTEST_ASSERT_STRING_EQUAL("", root[0].asString());
++  }
++  {
++    Json::Value root;
++    JSONTEST_ASSERT(parseWith(b, "[\"a\" \"\"]", &root));
++    JSONTEST_ASSERT_EQUAL(1u, root.size());
++    JSONTEST_ASSERT_STRING_EQUAL("a", root[0].asString());
++  }
++  {
++    Json::Value root;
++    JSONTEST_ASSERT(parseWith(b, "[\"\" \"a\"]", &root));
++    JSONTEST_ASSERT_EQUAL(1u, root.size());
++    JSONTEST_ASSERT_STRING_EQUAL("a", root[0].asString());
++  }
++}
++
++// covers: R10
++JSONTEST_FIXTURE_LOCAL(StringConcatTest, offsetsSpanAllPieces) {
++  Json::CharReaderBuilder b = concatBuilder();
++  Json::Value root;
++  JSONTEST_ASSERT(parseWith(b, "[\"ab\"  \"cd\"]", &root));
++  JSONTEST_ASSERT_EQUAL(1u, root.size());
++  JSONTEST_ASSERT_STRING_EQUAL("abcd", root[0].asString());
++  JSONTEST_ASSERT_EQUAL(1, root[0].getOffsetStart());
++  JSONTEST_ASSERT_EQUAL(11, root[0].getOffsetLimit());
++  JSONTEST_ASSERT_EQUAL(0, root.getOffsetStart());
++  JSONTEST_ASSERT_EQUAL(12, root.getOffsetLimit());
++}
++
++// covers: R10, R4
++JSONTEST_FIXTURE_LOCAL(StringConcatTest, rootOffsetsSpanAllPieces) {
++  Json::CharReaderBuilder b = concatBuilder();
++  Json::Value root;
++  JSONTEST_ASSERT(parseWith(b, "\"x\"   \"y\"", &root));
++  JSONTEST_ASSERT_EQUAL(0, root.getOffsetStart());
++  JSONTEST_ASSERT_EQUAL(9, root.getOffsetLimit());
++}
++
++// covers: R11, R5
++JSONTEST_FIXTURE_LOCAL(StringConcatTest, rejectDupKeysUsesJoinedKey) {
++  Json::CharReaderBuilder b = concatBuilder();
++  b["rejectDupKeys"] = true;
++  {
++    Json::Value root;
++    JSONTEST_ASSERT(!parseWith(b, "{\"a\" \"b\": 1, \"ab\": 2}", &root));
++  }
++  {
++    Json::Value root;
++    JSONTEST_ASSERT(!parseWith(b, "{\"ab\": 1, \"a\" \"b\": 2}", &root));
++  }
++  {
++    Json::Value root;
++    JSONTEST_ASSERT(parseWith(b, "{\"a\" \"b\": 1, \"ba\": 2}", &root));
++    JSONTEST_ASSERT_EQUAL(2u, root.size());
++    JSONTEST_ASSERT_EQUAL(1, root["ab"].asInt());
++    JSONTEST_ASSERT_EQUAL(2, root["ba"].asInt());
++  }
++}
++
++// covers: R11, R8
++JSONTEST_FIXTURE_LOCAL(StringConcatTest, rejectDupKeysWithSingleQuotes) {
++  Json::CharReaderBuilder b = concatBuilder();
++  b["rejectDupKeys"] = true;
++  b["allowSingleQuotes"] = true;
++  Json::Value root;
++  JSONTEST_ASSERT(!parseWith(b, "{'a' \"b\": 1, 'ab': 2}", &root));
++}
++
++// covers: R12
++JSONTEST_FIXTURE_LOCAL(StringConcatTest, nonStringNeighboursFail) {
++  Json::CharReaderBuilder b = concatBuilder();
++  const char* docs[] = {"[\"a\" 1]", "[\"a\" true]", "[\"a\" null]",
++                        "[1 \"a\"]", "{\"a\": \"b\" \"c\" \"d\": 1}",
++                        "[\"a\" \"b"};
++  for (const char* d : docs) {
++    Json::Value root;
++    JSONTEST_ASSERT(!parseWith(b, d, &root)) << "doc: " << d;
++  }
++}
++
++// covers: R13
++JSONTEST_FIXTURE_LOCAL(StringConcatTest, commentPlacementUnchanged) {
++  Json::CharReaderBuilder b = concatBuilder();
++  b["allowComments"] = true;
++  b["collectComments"] = true;
++  Json::Value root;
++  JSONTEST_ASSERT(parseWith(b, "[\"a\", // c\n \"b\"]", &root));
++  JSONTEST_ASSERT_EQUAL(2u, root.size());
++  JSONTEST_ASSERT_STRING_EQUAL("a", root[0].asString());
++  JSONTEST_ASSERT_STRING_EQUAL("b", root[1].asString());
++  JSONTEST_ASSERT(root[0].hasComment(Json::commentAfterOnSameLine));
++  JSONTEST_ASSERT_STRING_EQUAL("// c",
++                               root[0].getComment(Json::commentAfterOnSameLine));
++}
++
++// covers: R13, R2
++JSONTEST_FIXTURE_LOCAL(StringConcatTest, nonAdjacentDocumentsUnchanged) {
++  checkSameAsDisabled("[\"a\", // c\n \"b\"]");
++  checkSameAsDisabled("{\"k\" : \"v\" /* x */ , \"n\": [1, \"s\" ] }");
++  checkSameAsDisabled("\"x\"  \n");
++  checkSameAsDisabled("\"x\" 1");
++  checkSameAsDisabled("[\"a\"\n// tail\n]");
++  checkSameAsDisabled("// head\n{\"a\": \"b\", \"c\": [\"d\" , 2]} // end\n");
++  checkSameAsDisabled("[\"a\" 1]");
++  checkSameAsDisabled("[\"a\", ]");
++  checkSameAsDisabled("{\"a\" : \"b\"\r\n}");
++}
++
++// covers: R13, R4
++JSONTEST_FIXTURE_LOCAL(StringConcatTest, failIfExtraUnchangedWithoutAdjacency) {
++  Json::CharReaderBuilder b = concatBuilder();
++  b["failIfExtra"] = true;
++  {
++    Json::Value root;
++    JSONTEST_ASSERT(parseWith(b, "\"x\"   \n", &root));
++    JSONTEST_ASSERT_STRING_EQUAL("x", root.asString());
++  }
++  {
++    Json::Value root;
++    JSONTEST_ASSERT(!parseWith(b, "\"x\" 1", &root));
++  }
++}
++
++// covers: R3, R12
++JSONTEST_FIXTURE_LOCAL(StringConcatTest, nestedAndTrailingComma) {
++  Json::CharReaderBuilder b = concatBuilder();
++  b["allowTrailingCommas"] = true;
++  Json::Value root;
++  JSONTEST_ASSERT(
++      parseWith(b, "[[\"a\" \"b\"], {\"c\": \"d\"\r\n\"e\"}, \"f\" \"g\",]",
++                &root));
++  JSONTEST_ASSERT_EQUAL(3u, root.size());
++  JSONTEST_ASSERT_EQUAL(1u, root[0].size());
++  JSONTEST_ASSERT_STRING_EQUAL("ab", root[0][0].asString());
++  JSONTEST_ASSERT_STRING_EQUAL("de", root[1]["c"].asString());
++  JSONTEST_ASSERT_STRING_EQUAL("fg", root[2].asString());
++}
++
++int main(int argc, const char* argv[]) {
++  JsonTest::Runner runner;
++  for (auto& local : local_) {
++    runner.add(local);
++  }
++  return runner.runCommandLine(argc, argv);
++}

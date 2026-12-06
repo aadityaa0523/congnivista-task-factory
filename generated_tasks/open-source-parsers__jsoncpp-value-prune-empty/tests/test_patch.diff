@@ -1,0 +1,537 @@
+diff --git a/src/test_lib_json/CMakeLists.txt b/src/test_lib_json/CMakeLists.txt
+index 1c3fce9..9530897 100644
+--- a/src/test_lib_json/CMakeLists.txt
++++ b/src/test_lib_json/CMakeLists.txt
+@@ -37,3 +37,12 @@ if(JSONCPP_WITH_POST_BUILD_UNITTEST)
+         COMMAND ${CMAKE_CROSSCOMPILING_EMULATOR} $<TARGET_FILE:jsoncpp_test>
+     )
+ endif()
++
++# Feature tests for this task (separate binary; see feature_test.cpp).
++add_executable(jsoncpp_feature_test EXCLUDE_FROM_ALL jsontest.cpp jsontest.h feature_test.cpp)
++if(BUILD_SHARED_LIBS)
++    target_link_libraries(jsoncpp_feature_test jsoncpp_lib)
++else()
++    target_link_libraries(jsoncpp_feature_test jsoncpp_static)
++endif()
++set_target_properties(jsoncpp_feature_test PROPERTIES OUTPUT_NAME jsoncpp_feature_test)
+diff --git a/src/test_lib_json/feature_test.cpp b/src/test_lib_json/feature_test.cpp
+new file mode 100644
+index 0000000..86d5dc4
+--- /dev/null
++++ b/src/test_lib_json/feature_test.cpp
+@@ -0,0 +1,514 @@
++// Feature tests for this task. Built as a separate binary so the existing suite
++// still builds and runs when the feature is missing.
++#include "jsontest.h"
++#include <json/json.h>
++#include <cmath>
++#include <cstring>
++#include <limits>
++#include <memory>
++#include <sstream>
++#include <string>
++#include <vector>
++
++static std::deque<JsonTest::TestCaseFactory> local_;
++#define JSONTEST_FIXTURE_LOCAL(FixtureType, name)                              \
++  JSONTEST_FIXTURE_V2(FixtureType, name, local_)
++
++class PruneTest : public JsonTest::TestCase {
++protected:
++  Json::Value parse(const std::string& text) {
++    Json::CharReaderBuilder builder;
++    std::unique_ptr<Json::CharReader> reader(builder.newCharReader());
++    Json::Value root;
++    Json::String errs;
++    bool ok = reader->parse(text.data(), text.data() + text.size(), &root,
++                            &errs);
++    JSONTEST_ASSERT(ok) << errs;
++    return root;
++  }
++
++  static bool containsName(const Json::Value::Members& names,
++                           const Json::String& name) {
++    for (const auto& n : names)
++      if (n == name)
++        return true;
++    return false;
++  }
++};
++
++static const unsigned kAllPrune = Json::pruneNulls | Json::pruneEmptyArrays |
++                                  Json::pruneEmptyObjects |
++                                  Json::pruneEmptyStrings;
++
++// covers: R1
++JSONTEST_FIXTURE_LOCAL(PruneTest, optionsZeroChangesNothing) {
++  Json::Value v = parse(
++      R"({"a":null,"b":[],"c":{},"d":"","e":[null,[],{},""],"f":{"g":null}})");
++  Json::Value before = v;
++  Json::ArrayIndex n = v.prune(0);
++  JSONTEST_ASSERT_EQUAL(0u, n);
++  JSONTEST_ASSERT(v == before);
++}
++
++// covers: R1, R2
++JSONTEST_FIXTURE_LOCAL(PruneTest, unknownBitsIgnored) {
++  Json::Value v = parse(R"({"a":null,"b":[],"c":{},"d":"","e":[null]})");
++  Json::Value before = v;
++  Json::ArrayIndex n = v.prune(16u | 32u | 0x100u | 0x80000000u);
++  JSONTEST_ASSERT_EQUAL(0u, n);
++  JSONTEST_ASSERT(v == before);
++
++  Json::Value w = parse(R"({"a":null,"b":[],"c":""})");
++  n = w.prune(Json::pruneNulls | 0x100u | 0x40u);
++  JSONTEST_ASSERT_EQUAL(1u, n);
++  JSONTEST_ASSERT(w == parse(R"({"b":[],"c":""})"));
++}
++
++// covers: R2, R8
++JSONTEST_FIXTURE_LOCAL(PruneTest, eachFlagSelectsOnlyItsCategoryInObject) {
++  const std::string input = R"({"n":null,"a":[],"o":{},"s":"","k":1})";
++  {
++    Json::Value v = parse(input);
++    JSONTEST_ASSERT_EQUAL(1u, v.prune(Json::pruneNulls));
++    JSONTEST_ASSERT(v == parse(R"({"a":[],"o":{},"s":"","k":1})"));
++  }
++  {
++    Json::Value v = parse(input);
++    JSONTEST_ASSERT_EQUAL(1u, v.prune(Json::pruneEmptyArrays));
++    JSONTEST_ASSERT(v == parse(R"({"n":null,"o":{},"s":"","k":1})"));
++  }
++  {
++    Json::Value v = parse(input);
++    JSONTEST_ASSERT_EQUAL(1u, v.prune(Json::pruneEmptyObjects));
++    JSONTEST_ASSERT(v == parse(R"({"n":null,"a":[],"s":"","k":1})"));
++  }
++  {
++    Json::Value v = parse(input);
++    JSONTEST_ASSERT_EQUAL(1u, v.prune(Json::pruneEmptyStrings));
++    JSONTEST_ASSERT(v == parse(R"({"n":null,"a":[],"o":{},"k":1})"));
++  }
++  {
++    Json::Value v = parse(input);
++    JSONTEST_ASSERT_EQUAL(4u, v.prune(kAllPrune));
++    JSONTEST_ASSERT(v == parse(R"({"k":1})"));
++  }
++}
++
++// covers: R2, R7
++JSONTEST_FIXTURE_LOCAL(PruneTest, eachFlagSelectsOnlyItsCategoryInArray) {
++  const std::string input = R"([null,[],{},"",1])";
++  {
++    Json::Value v = parse(input);
++    JSONTEST_ASSERT_EQUAL(1u, v.prune(Json::pruneNulls));
++    JSONTEST_ASSERT(v == parse(R"([[],{},"",1])"));
++  }
++  {
++    Json::Value v = parse(input);
++    JSONTEST_ASSERT_EQUAL(1u, v.prune(Json::pruneEmptyArrays));
++    JSONTEST_ASSERT(v == parse(R"([null,{},"",1])"));
++  }
++  {
++    Json::Value v = parse(input);
++    JSONTEST_ASSERT_EQUAL(1u, v.prune(Json::pruneEmptyObjects));
++    JSONTEST_ASSERT(v == parse(R"([null,[],"",1])"));
++  }
++  {
++    Json::Value v = parse(input);
++    JSONTEST_ASSERT_EQUAL(1u, v.prune(Json::pruneEmptyStrings));
++    JSONTEST_ASSERT(v == parse(R"([null,[],{},1])"));
++  }
++}
++
++// covers: R2
++JSONTEST_FIXTURE_LOCAL(PruneTest, nonEmptyAndFalsyScalarsKept) {
++  Json::Value v(Json::objectValue);
++  v["sp"] = " ";
++  v["f"] = false;
++  v["i"] = 0;
++  v["u"] = Json::Value(0u);
++  v["r"] = 0.0;
++  v["s"] = "x";
++  Json::Value arr(Json::arrayValue);
++  arr.append(Json::Value(false));
++  arr.append(Json::Value(0));
++  arr.append(Json::Value(0u));
++  arr.append(Json::Value(0.0));
++  arr.append(Json::Value(" "));
++  v["arr"] = arr;
++  Json::Value before = v;
++  JSONTEST_ASSERT_EQUAL(0u, v.prune(kAllPrune));
++  JSONTEST_ASSERT(v == before);
++  JSONTEST_ASSERT_EQUAL(7u, v.size());
++  JSONTEST_ASSERT_EQUAL(5u, v["arr"].size());
++}
++
++// covers: R2, R8
++JSONTEST_FIXTURE_LOCAL(PruneTest, emptyKeyAndEmbeddedNulNotRemoved) {
++  Json::Value v(Json::objectValue);
++  v[""] = 1;
++  const char z[1] = {'\0'};
++  v["nul"] = Json::Value(z, z + 1);
++  v["e"] = "";
++  JSONTEST_ASSERT_EQUAL(1u, v.prune(kAllPrune));
++  JSONTEST_ASSERT_EQUAL(2u, v.size());
++  const Json::Value& c = v;
++  JSONTEST_ASSERT(c.isMember(""));
++  JSONTEST_ASSERT_EQUAL(1, c[""].asInt());
++  JSONTEST_ASSERT(c.isMember("nul"));
++  JSONTEST_ASSERT(c["nul"] == Json::Value(z, z + 1));
++  JSONTEST_ASSERT(!c.isMember("e"));
++}
++
++// covers: R3
++JSONTEST_FIXTURE_LOCAL(PruneTest, prunesAtEveryDepth) {
++  Json::Value v = parse(
++      R"({"a":{"b":{"c":[1,{"d":null,"e":2},[null,3]]}},"top":null,"x":5})");
++  JSONTEST_ASSERT_EQUAL(3u, v.prune(Json::pruneNulls));
++  JSONTEST_ASSERT(v == parse(R"({"a":{"b":{"c":[1,{"e":2},[3]]}},"x":5})"));
++}
++
++// covers: R4, R11
++JSONTEST_FIXTURE_LOCAL(PruneTest, postOrderCascade) {
++  {
++    Json::Value v = parse(R"({"a":{"b":null}})");
++    JSONTEST_ASSERT_EQUAL(
++        2u, v.prune(Json::pruneNulls | Json::pruneEmptyObjects));
++    JSONTEST_ASSERT(v.isObject());
++    JSONTEST_ASSERT_EQUAL(0u, v.size());
++  }
++  {
++    Json::Value v = parse(R"({"a":[{"b":[null]}],"k":true})");
++    JSONTEST_ASSERT_EQUAL(4u, v.prune(kAllPrune));
++    JSONTEST_ASSERT(v == parse(R"({"k":true})"));
++  }
++}
++
++// covers: R5, R4
++JSONTEST_FIXTURE_LOCAL(PruneTest, becomesEmptyKeptWhenNotSelected) {
++  {
++    Json::Value v = parse(R"({"a":{"b":null}})");
++    JSONTEST_ASSERT_EQUAL(1u, v.prune(Json::pruneNulls));
++    JSONTEST_ASSERT(v == parse(R"({"a":{}})"));
++  }
++  {
++    Json::Value v = parse(R"([[null]])");
++    JSONTEST_ASSERT_EQUAL(
++        1u, v.prune(Json::pruneNulls | Json::pruneEmptyObjects));
++    JSONTEST_ASSERT(v == parse(R"([[]])"));
++  }
++  {
++    Json::Value v = parse(R"({"a":[{"b":[null]}]})");
++    JSONTEST_ASSERT_EQUAL(
++        2u, v.prune(Json::pruneNulls | Json::pruneEmptyArrays));
++    JSONTEST_ASSERT(v == parse(R"({"a":[{}]})"));
++  }
++}
++
++// covers: R6
++JSONTEST_FIXTURE_LOCAL(PruneTest, alreadyEmptyContainers) {
++  {
++    Json::Value v = parse(R"({"x":[],"y":{}})");
++    JSONTEST_ASSERT_EQUAL(1u, v.prune(Json::pruneEmptyArrays));
++    JSONTEST_ASSERT(v == parse(R"({"y":{}})"));
++  }
++  {
++    Json::Value v = parse(R"({"x":[],"y":{}})");
++    JSONTEST_ASSERT_EQUAL(1u, v.prune(Json::pruneEmptyObjects));
++    JSONTEST_ASSERT(v == parse(R"({"x":[]})"));
++  }
++  {
++    Json::Value v = parse(R"([[],{},[],1])");
++    JSONTEST_ASSERT_EQUAL(
++        3u, v.prune(Json::pruneEmptyArrays | Json::pruneEmptyObjects));
++    JSONTEST_ASSERT(v == parse(R"([1])"));
++  }
++}
++
++// covers: R7
++JSONTEST_FIXTURE_LOCAL(PruneTest, arrayCompaction) {
++  Json::Value v = parse(R"([1,null,2,[],3])");
++  JSONTEST_ASSERT_EQUAL(
++      2u, v.prune(Json::pruneNulls | Json::pruneEmptyArrays));
++  JSONTEST_ASSERT_EQUAL(3u, v.size());
++  const Json::Value& c = v;
++  JSONTEST_ASSERT_EQUAL(1, c[0u].asInt());
++  JSONTEST_ASSERT_EQUAL(2, c[1u].asInt());
++  JSONTEST_ASSERT_EQUAL(3, c[2u].asInt());
++  JSONTEST_ASSERT(!c.isValidIndex(3u));
++  JSONTEST_ASSERT(v == parse(R"([1,2,3])"));
++}
++
++// covers: R7
++JSONTEST_FIXTURE_LOCAL(PruneTest, arrayCompactionKeepsOrder) {
++  Json::Value v = parse(R"([null,"a",null,null,"b","","c",null])");
++  JSONTEST_ASSERT_EQUAL(
++      5u, v.prune(Json::pruneNulls | Json::pruneEmptyStrings));
++  JSONTEST_ASSERT_EQUAL(3u, v.size());
++  const Json::Value& c = v;
++  JSONTEST_ASSERT_STRING_EQUAL("a", c[0u].asString());
++  JSONTEST_ASSERT_STRING_EQUAL("b", c[1u].asString());
++  JSONTEST_ASSERT_STRING_EQUAL("c", c[2u].asString());
++  Json::ArrayIndex count = 0;
++  for (auto it = c.begin(); it != c.end(); ++it) {
++    JSONTEST_ASSERT_EQUAL(count, it.index());
++    ++count;
++  }
++  JSONTEST_ASSERT_EQUAL(3u, count);
++}
++
++// covers: R3, R7
++JSONTEST_FIXTURE_LOCAL(PruneTest, nestedArrayCompaction) {
++  Json::Value v = parse(R"({"k":[[null,1],[2,null,null],[null]]})");
++  JSONTEST_ASSERT_EQUAL(4u, v.prune(Json::pruneNulls));
++  JSONTEST_ASSERT(v == parse(R"({"k":[[1],[2],[]]})"));
++  const Json::Value& c = v;
++  JSONTEST_ASSERT_EQUAL(3u, c["k"].size());
++  JSONTEST_ASSERT_EQUAL(1u, c["k"][0u].size());
++  JSONTEST_ASSERT_EQUAL(1u, c["k"][1u].size());
++  JSONTEST_ASSERT_EQUAL(0u, c["k"][2u].size());
++  JSONTEST_ASSERT_EQUAL(2, c["k"][1u][0u].asInt());
++}
++
++// covers: R8
++JSONTEST_FIXTURE_LOCAL(PruneTest, objectMembersAfterPrune) {
++  Json::Value v = parse(R"({"a":1,"b":null,"c":"","d":{"e":null},"f":[]})");
++  JSONTEST_ASSERT_EQUAL(
++      3u, v.prune(Json::pruneNulls | Json::pruneEmptyStrings));
++  const Json::Value& c = v;
++  JSONTEST_ASSERT_EQUAL(3u, c.size());
++  JSONTEST_ASSERT(c.isMember("a"));
++  JSONTEST_ASSERT(!c.isMember("b"));
++  JSONTEST_ASSERT(!c.isMember("c"));
++  JSONTEST_ASSERT(c.isMember("d"));
++  JSONTEST_ASSERT(c.isMember("f"));
++  JSONTEST_ASSERT(!c["d"].isMember("e"));
++  JSONTEST_ASSERT(c["d"].isObject());
++  JSONTEST_ASSERT_EQUAL(0u, c["d"].size());
++  JSONTEST_ASSERT(c["f"].isArray());
++  JSONTEST_ASSERT_EQUAL(1, c["a"].asInt());
++  Json::Value::Members names = c.getMemberNames();
++  JSONTEST_ASSERT_EQUAL(3u, names.size());
++  JSONTEST_ASSERT(containsName(names, "a"));
++  JSONTEST_ASSERT(containsName(names, "d"));
++  JSONTEST_ASSERT(containsName(names, "f"));
++  JSONTEST_ASSERT(!containsName(names, "b"));
++  JSONTEST_ASSERT(!containsName(names, "c"));
++}
++
++// covers: R9
++JSONTEST_FIXTURE_LOCAL(PruneTest, rootNeverRemoved) {
++  {
++    Json::Value v;
++    JSONTEST_ASSERT_EQUAL(0u, v.prune(kAllPrune));
++    JSONTEST_ASSERT(v.isNull());
++  }
++  {
++    Json::Value v(Json::objectValue);
++    JSONTEST_ASSERT_EQUAL(0u, v.prune(kAllPrune));
++    JSONTEST_ASSERT_EQUAL(Json::objectValue, v.type());
++    JSONTEST_ASSERT_EQUAL(0u, v.size());
++  }
++  {
++    Json::Value v(Json::arrayValue);
++    JSONTEST_ASSERT_EQUAL(0u, v.prune(kAllPrune));
++    JSONTEST_ASSERT_EQUAL(Json::arrayValue, v.type());
++    JSONTEST_ASSERT_EQUAL(0u, v.size());
++  }
++  {
++    Json::Value v = parse(R"({"a":null})");
++    JSONTEST_ASSERT_EQUAL(
++        1u, v.prune(Json::pruneNulls | Json::pruneEmptyObjects));
++    JSONTEST_ASSERT_EQUAL(Json::objectValue, v.type());
++    JSONTEST_ASSERT_EQUAL(0u, v.size());
++    JSONTEST_ASSERT(v == Json::Value(Json::objectValue));
++  }
++  {
++    Json::Value v = parse(R"([null,[]])");
++    JSONTEST_ASSERT_EQUAL(2u, v.prune(kAllPrune));
++    JSONTEST_ASSERT_EQUAL(Json::arrayValue, v.type());
++    JSONTEST_ASSERT_EQUAL(0u, v.size());
++    JSONTEST_ASSERT(v == Json::Value(Json::arrayValue));
++  }
++}
++
++// covers: R10
++JSONTEST_FIXTURE_LOCAL(PruneTest, scalarsUnaffected) {
++  std::vector<Json::Value> scalars;
++  scalars.push_back(Json::Value());
++  scalars.push_back(Json::Value(true));
++  scalars.push_back(Json::Value(false));
++  scalars.push_back(Json::Value(0));
++  scalars.push_back(Json::Value(-42));
++  scalars.push_back(Json::Value(0u));
++  scalars.push_back(Json::Value(7u));
++  scalars.push_back(Json::Value(0.0));
++  scalars.push_back(Json::Value(2.5));
++  scalars.push_back(Json::Value(""));
++  scalars.push_back(Json::Value("abc"));
++  for (const auto& original : scalars) {
++    Json::Value v = original;
++    JSONTEST_ASSERT_EQUAL(0u, v.prune(kAllPrune));
++    JSONTEST_ASSERT_EQUAL(original.type(), v.type());
++    JSONTEST_ASSERT(v == original);
++  }
++}
++
++// covers: R11
++JSONTEST_FIXTURE_LOCAL(PruneTest, countIncludesRemovedSubtrees) {
++  {
++    Json::Value v = parse(R"([{}, {"a":null}])");
++    JSONTEST_ASSERT_EQUAL(
++        3u, v.prune(Json::pruneNulls | Json::pruneEmptyObjects));
++    JSONTEST_ASSERT(v.isArray());
++    JSONTEST_ASSERT_EQUAL(0u, v.size());
++  }
++  {
++    Json::Value v = parse(R"({"x":{"y":{"z":null,"w":""}},"k":1})");
++    JSONTEST_ASSERT_EQUAL(4u, v.prune(kAllPrune));
++    JSONTEST_ASSERT(v == parse(R"({"k":1})"));
++  }
++}
++
++// covers: R12, R7, R9
++JSONTEST_FIXTURE_LOCAL(PruneTest, commentsPreserved) {
++  Json::Value root(Json::arrayValue);
++  root.append(Json::Value());
++  Json::Value five(5);
++  five.setComment(Json::String("// five"), Json::commentAfterOnSameLine);
++  root.append(five);
++  root.append(Json::Value(Json::objectValue));
++  Json::Value obj(Json::objectValue);
++  Json::Value inner("txt");
++  inner.setComment(Json::String("/* inner */"), Json::commentBefore);
++  obj["keep"] = inner;
++  obj["drop"] = Json::Value();
++  obj.setComment(Json::String("// obj"), Json::commentAfter);
++  root.append(obj);
++  root.setComment(Json::String("// root"), Json::commentBefore);
++
++  JSONTEST_ASSERT_EQUAL(
++      3u, root.prune(Json::pruneNulls | Json::pruneEmptyObjects));
++  const Json::Value& c = root;
++  JSONTEST_ASSERT_EQUAL(2u, c.size());
++  JSONTEST_ASSERT(c.hasComment(Json::commentBefore));
++  JSONTEST_ASSERT_STRING_EQUAL("// root", c.getComment(Json::commentBefore));
++  JSONTEST_ASSERT_EQUAL(5, c[0u].asInt());
++  JSONTEST_ASSERT(c[0u].hasComment(Json::commentAfterOnSameLine));
++  JSONTEST_ASSERT_STRING_EQUAL(
++      "// five", c[0u].getComment(Json::commentAfterOnSameLine));
++  JSONTEST_ASSERT(c[1u].isObject());
++  JSONTEST_ASSERT(c[1u].hasComment(Json::commentAfter));
++  JSONTEST_ASSERT_STRING_EQUAL("// obj", c[1u].getComment(Json::commentAfter));
++  JSONTEST_ASSERT(!c[1u].isMember("drop"));
++  JSONTEST_ASSERT(c[1u]["keep"].hasComment(Json::commentBefore));
++  JSONTEST_ASSERT_STRING_EQUAL(
++      "/* inner */", c[1u]["keep"].getComment(Json::commentBefore));
++  JSONTEST_ASSERT_STRING_EQUAL("txt", c[1u]["keep"].asString());
++}
++
++// covers: R12, R7, R9
++JSONTEST_FIXTURE_LOCAL(PruneTest, offsetsPreserved) {
++  Json::Value v = parse(R"([null, 7, {"k": "v", "z": null}])");
++  const Json::Value& c = v;
++  const ptrdiff_t rootStart = c.getOffsetStart();
++  const ptrdiff_t rootLimit = c.getOffsetLimit();
++  const ptrdiff_t sevenStart = c[1u].getOffsetStart();
++  const ptrdiff_t sevenLimit = c[1u].getOffsetLimit();
++  const ptrdiff_t objStart = c[2u].getOffsetStart();
++  const ptrdiff_t objLimit = c[2u].getOffsetLimit();
++  const ptrdiff_t kStart = c[2u]["k"].getOffsetStart();
++  const ptrdiff_t kLimit = c[2u]["k"].getOffsetLimit();
++
++  JSONTEST_ASSERT_EQUAL(2u, v.prune(Json::pruneNulls));
++  JSONTEST_ASSERT_EQUAL(2u, c.size());
++  JSONTEST_ASSERT(c.getOffsetStart() == rootStart);
++  JSONTEST_ASSERT(c.getOffsetLimit() == rootLimit);
++  JSONTEST_ASSERT_EQUAL(7, c[0u].asInt());
++  JSONTEST_ASSERT(c[0u].getOffsetStart() == sevenStart);
++  JSONTEST_ASSERT(c[0u].getOffsetLimit() == sevenLimit);
++  JSONTEST_ASSERT(c[1u].getOffsetStart() == objStart);
++  JSONTEST_ASSERT(c[1u].getOffsetLimit() == objLimit);
++  JSONTEST_ASSERT(c[1u]["k"].getOffsetStart() == kStart);
++  JSONTEST_ASSERT(c[1u]["k"].getOffsetLimit() == kLimit);
++  JSONTEST_ASSERT(!c[1u].isMember("z"));
++}
++
++// covers: R12
++JSONTEST_FIXTURE_LOCAL(PruneTest, keptPayloadUnchanged) {
++  Json::Value v(Json::objectValue);
++  v["r"] = 1.5;
++  v["u"] = Json::Value(Json::Value::maxUInt64);
++  v["i"] = -3;
++  v["s"] = "hello";
++  v["b"] = true;
++  Json::Value arr(Json::arrayValue);
++  arr.append(1);
++  arr.append("x");
++  v["arr"] = arr;
++  Json::Value expected = v;
++  v["gone"] = Json::Value();
++  JSONTEST_ASSERT_EQUAL(1u, v.prune(kAllPrune));
++  JSONTEST_ASSERT(v == expected);
++  const Json::Value& c = v;
++  JSONTEST_ASSERT_EQUAL(Json::uintValue, c["u"].type());
++  JSONTEST_ASSERT(c["u"].asUInt64() == Json::Value::maxUInt64);
++  JSONTEST_ASSERT_EQUAL(Json::realValue, c["r"].type());
++  JSONTEST_ASSERT_EQUAL(1.5, c["r"].asDouble());
++  JSONTEST_ASSERT_EQUAL(-3, c["i"].asInt());
++  JSONTEST_ASSERT_STRING_EQUAL("hello", c["s"].asString());
++}
++
++// covers: R2, R4, R7, R11
++JSONTEST_FIXTURE_LOCAL(PruneTest, exampleAllFlags) {
++  Json::Value v = parse(
++      R"({"a":{"b":null},"c":[1,null,2,[],3],"d":"","e":0,"f":" ","g":false})");
++  JSONTEST_ASSERT_EQUAL(5u, v.prune(15u));
++  JSONTEST_ASSERT(v == parse(R"({"c":[1,2,3],"e":0,"f":" ","g":false})"));
++}
++
++// covers: R5, R2, R11
++JSONTEST_FIXTURE_LOCAL(PruneTest, exampleNullsOnly) {
++  Json::Value v = parse(R"({"a":{"b":null},"c":[null,[]],"d":""})");
++  JSONTEST_ASSERT_EQUAL(2u, v.prune(Json::pruneNulls));
++  JSONTEST_ASSERT(v == parse(R"({"a":{},"c":[[]],"d":""})"));
++}
++
++// covers: R2, R4, R7, R11
++JSONTEST_FIXTURE_LOCAL(PruneTest, exampleStringsAndArrays) {
++  Json::Value v = parse(R"([["", ""], "x", []])");
++  JSONTEST_ASSERT_EQUAL(
++      4u, v.prune(Json::pruneEmptyStrings | Json::pruneEmptyArrays));
++  JSONTEST_ASSERT_EQUAL(1u, v.size());
++  JSONTEST_ASSERT(v == parse(R"(["x"])"));
++}
++
++// covers: R4, R11
++JSONTEST_FIXTURE_LOCAL(PruneTest, secondPruneRemovesNothing) {
++  Json::Value v = parse(
++      R"({"a":[{"b":[null,""]},{}],"c":[1,[[]],{"d":{}}],"e":"keep"})");
++  Json::ArrayIndex first = v.prune(kAllPrune);
++  JSONTEST_ASSERT(first > 0u);
++  Json::Value after = v;
++  JSONTEST_ASSERT_EQUAL(0u, v.prune(kAllPrune));
++  JSONTEST_ASSERT(v == after);
++  JSONTEST_ASSERT(v == parse(R"({"c":[1],"e":"keep"})"));
++}
++
++// covers: R7
++JSONTEST_FIXTURE_LOCAL(PruneTest, writerSeesCompactedArray) {
++  Json::Value v = parse(R"([null,1,null,2,[],3,null])");
++  JSONTEST_ASSERT_EQUAL(
++      4u, v.prune(Json::pruneNulls | Json::pruneEmptyArrays));
++  Json::StreamWriterBuilder builder;
++  builder["indentation"] = "";
++  builder["commentStyle"] = "None";
++  JSONTEST_ASSERT_STRING_EQUAL("[1,2,3]", Json::writeString(builder, v));
++}
++
++int main(int argc, const char* argv[]) {
++  JsonTest::Runner runner;
++  for (auto& local : local_) {
++    runner.add(local);
++  }
++  return runner.runCommandLine(argc, argv);
++}

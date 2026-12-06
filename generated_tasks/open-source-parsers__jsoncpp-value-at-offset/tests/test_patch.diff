@@ -1,0 +1,490 @@
+diff --git a/src/test_lib_json/CMakeLists.txt b/src/test_lib_json/CMakeLists.txt
+index 1c3fce9..9530897 100644
+--- a/src/test_lib_json/CMakeLists.txt
++++ b/src/test_lib_json/CMakeLists.txt
+@@ -37,3 +37,12 @@ if(JSONCPP_WITH_POST_BUILD_UNITTEST)
+         COMMAND ${CMAKE_CROSSCOMPILING_EMULATOR} $<TARGET_FILE:jsoncpp_test>
+     )
+ endif()
++
++# Feature tests for this task (separate binary; see feature_test.cpp).
++add_executable(jsoncpp_feature_test EXCLUDE_FROM_ALL jsontest.cpp jsontest.h feature_test.cpp)
++if(BUILD_SHARED_LIBS)
++    target_link_libraries(jsoncpp_feature_test jsoncpp_lib)
++else()
++    target_link_libraries(jsoncpp_feature_test jsoncpp_static)
++endif()
++set_target_properties(jsoncpp_feature_test PROPERTIES OUTPUT_NAME jsoncpp_feature_test)
+diff --git a/src/test_lib_json/feature_test.cpp b/src/test_lib_json/feature_test.cpp
+new file mode 100644
+index 0000000..984e6bb
+--- /dev/null
++++ b/src/test_lib_json/feature_test.cpp
+@@ -0,0 +1,467 @@
++// Feature tests for this task. Built as a separate binary so the existing suite
++// still builds and runs when the feature is missing.
++#include "jsontest.h"
++#include <json/json.h>
++#include <cmath>
++#include <cstring>
++#include <limits>
++#include <memory>
++#include <sstream>
++#include <string>
++#include <vector>
++
++static std::deque<JsonTest::TestCaseFactory> local_;
++#define JSONTEST_FIXTURE_LOCAL(FixtureType, name)                              \
++  JSONTEST_FIXTURE_V2(FixtureType, name, local_)
++
++class FindAtOffsetTest : public JsonTest::TestCase {};
++
++static bool parseDocument(const std::string& doc, Json::Value* root,
++                          Json::CharReaderBuilder const& builder) {
++  std::unique_ptr<Json::CharReader> reader(builder.newCharReader());
++  Json::String errs;
++  return reader->parse(doc.data(), doc.data() + doc.size(), root, &errs);
++}
++
++static bool parseDocument(const std::string& doc, Json::Value* root) {
++  Json::CharReaderBuilder builder;
++  return parseDocument(doc, root, builder);
++}
++
++static const char* const kExampleDoc = "{\"a\": [10, {\"b\": \"xy\"}], \"c\": true}";
++
++// covers: R6, R8, R9
++JSONTEST_FIXTURE_LOCAL(FindAtOffsetTest, exampleRootOffsets) {
++  Json::Value root;
++  JSONTEST_ASSERT(parseDocument(kExampleDoc, &root));
++  const Json::Value& r = root;
++  JSONTEST_ASSERT(r.findAtOffset(0) == &r);
++  JSONTEST_ASSERT(r.findAtOffset(1) == &r);
++  JSONTEST_ASSERT(r.findAtOffset(2) == &r);
++  JSONTEST_ASSERT(r.findAtOffset(3) == &r);
++  JSONTEST_ASSERT(r.findAtOffset(4) == &r);
++  JSONTEST_ASSERT(r.findAtOffset(5) == &r);
++  JSONTEST_ASSERT(r.findAtOffset(23) == &r);
++  JSONTEST_ASSERT(r.findAtOffset(25) == &r);
++  JSONTEST_ASSERT(r.findAtOffset(28) == &r);
++  JSONTEST_ASSERT(r.findAtOffset(34) == &r);
++}
++
++// covers: R6, R8
++JSONTEST_FIXTURE_LOCAL(FindAtOffsetTest, exampleScalarOffsets) {
++  Json::Value root;
++  JSONTEST_ASSERT(parseDocument(kExampleDoc, &root));
++  const Json::Value& r = root;
++  JSONTEST_ASSERT(r.findAtOffset(7) == &r["a"][0]);
++  JSONTEST_ASSERT(r.findAtOffset(8) == &r["a"][0]);
++  JSONTEST_ASSERT(r.findAtOffset(30) == &r["c"]);
++  JSONTEST_ASSERT(r.findAtOffset(31) == &r["c"]);
++  JSONTEST_ASSERT(r.findAtOffset(33) == &r["c"]);
++}
++
++// covers: R3, R6, R9
++JSONTEST_FIXTURE_LOCAL(FindAtOffsetTest, exampleContainerOffsets) {
++  Json::Value root;
++  JSONTEST_ASSERT(parseDocument(kExampleDoc, &root));
++  const Json::Value& r = root;
++  JSONTEST_ASSERT(r.findAtOffset(6) == &r["a"]);
++  JSONTEST_ASSERT(r.findAtOffset(9) == &r["a"]);
++  JSONTEST_ASSERT(r.findAtOffset(10) == &r["a"]);
++  JSONTEST_ASSERT(r.findAtOffset(22) == &r["a"]);
++  JSONTEST_ASSERT(r.findAtOffset(11) == &r["a"][1]);
++  JSONTEST_ASSERT(r.findAtOffset(12) == &r["a"][1]);
++  JSONTEST_ASSERT(r.findAtOffset(13) == &r["a"][1]);
++  JSONTEST_ASSERT(r.findAtOffset(15) == &r["a"][1]);
++  JSONTEST_ASSERT(r.findAtOffset(21) == &r["a"][1]);
++}
++
++// covers: R8, R9
++JSONTEST_FIXTURE_LOCAL(FindAtOffsetTest, exampleStringQuotes) {
++  Json::Value root;
++  JSONTEST_ASSERT(parseDocument(kExampleDoc, &root));
++  const Json::Value& r = root;
++  JSONTEST_ASSERT(r.findAtOffset(17) == &r["a"][1]["b"]);
++  JSONTEST_ASSERT(r.findAtOffset(18) == &r["a"][1]["b"]);
++  JSONTEST_ASSERT(r.findAtOffset(19) == &r["a"][1]["b"]);
++  JSONTEST_ASSERT(r.findAtOffset(20) == &r["a"][1]["b"]);
++}
++
++// covers: R2, R9
++JSONTEST_FIXTURE_LOCAL(FindAtOffsetTest, exampleOutOfRange) {
++  Json::Value root;
++  JSONTEST_ASSERT(parseDocument(kExampleDoc, &root));
++  const Json::Value& r = root;
++  JSONTEST_ASSERT(r.findAtOffset(-1) == nullptr);
++  JSONTEST_ASSERT(r.findAtOffset(-100) == nullptr);
++  JSONTEST_ASSERT(r.findAtOffset(35) == nullptr);
++  JSONTEST_ASSERT(r.findAtOffset(100) == nullptr);
++  JSONTEST_ASSERT(root.findAtOffset(35) == nullptr);
++}
++
++// covers: R8, R9
++JSONTEST_FIXTURE_LOCAL(FindAtOffsetTest, whitespaceAroundRoot) {
++  Json::Value root;
++  JSONTEST_ASSERT(parseDocument("  [1]  ", &root));
++  const Json::Value& r = root;
++  JSONTEST_ASSERT(r.findAtOffset(0) == nullptr);
++  JSONTEST_ASSERT(r.findAtOffset(1) == nullptr);
++  JSONTEST_ASSERT(r.findAtOffset(2) == &r);
++  JSONTEST_ASSERT(r.findAtOffset(3) == &r[0]);
++  JSONTEST_ASSERT(r.findAtOffset(4) == &r);
++  JSONTEST_ASSERT(r.findAtOffset(5) == nullptr);
++  JSONTEST_ASSERT(r.findAtOffset(6) == nullptr);
++}
++
++// covers: R1, R3, R8, R9
++JSONTEST_FIXTURE_LOCAL(FindAtOffsetTest, scalarRootDocuments) {
++  Json::Value s;
++  JSONTEST_ASSERT(parseDocument("\"hello\"", &s));
++  JSONTEST_ASSERT(s.findAtOffset(0) == &s);
++  JSONTEST_ASSERT(s.findAtOffset(6) == &s);
++  JSONTEST_ASSERT(s.findAtOffset(7) == nullptr);
++
++  Json::Value n;
++  JSONTEST_ASSERT(parseDocument("  42  ", &n));
++  JSONTEST_ASSERT(n.findAtOffset(1) == nullptr);
++  JSONTEST_ASSERT(n.findAtOffset(2) == &n);
++  JSONTEST_ASSERT(n.findAtOffset(3) == &n);
++  JSONTEST_ASSERT(n.findAtOffset(4) == nullptr);
++}
++
++// covers: R8, R6
++JSONTEST_FIXTURE_LOCAL(FindAtOffsetTest, numberTokenRange) {
++  Json::Value root;
++  JSONTEST_ASSERT(parseDocument("[-1.5e+3, 7]", &root));
++  const Json::Value& r = root;
++  JSONTEST_ASSERT(r.findAtOffset(0) == &r);
++  JSONTEST_ASSERT(r.findAtOffset(1) == &r[0]);
++  JSONTEST_ASSERT(r.findAtOffset(3) == &r[0]);
++  JSONTEST_ASSERT(r.findAtOffset(5) == &r[0]);
++  JSONTEST_ASSERT(r.findAtOffset(7) == &r[0]);
++  JSONTEST_ASSERT(r.findAtOffset(8) == &r);
++  JSONTEST_ASSERT(r.findAtOffset(10) == &r[1]);
++  JSONTEST_ASSERT(r.findAtOffset(11) == &r);
++  JSONTEST_ASSERT(r.findAtOffset(12) == nullptr);
++}
++
++// covers: R9, R8
++JSONTEST_FIXTURE_LOCAL(FindAtOffsetTest, commentsInsideContainers) {
++  Json::Value arr;
++  JSONTEST_ASSERT(parseDocument("[1, /* c */ 2]", &arr));
++  const Json::Value& a = arr;
++  JSONTEST_ASSERT(a.findAtOffset(1) == &a[0]);
++  JSONTEST_ASSERT(a.findAtOffset(4) == &a);
++  JSONTEST_ASSERT(a.findAtOffset(6) == &a);
++  JSONTEST_ASSERT(a.findAtOffset(10) == &a);
++  JSONTEST_ASSERT(a.findAtOffset(12) == &a[1]);
++  JSONTEST_ASSERT(a.findAtOffset(13) == &a);
++
++  Json::Value obj;
++  JSONTEST_ASSERT(parseDocument("{\"k\": 1 // c\n}", &obj));
++  const Json::Value& o = obj;
++  JSONTEST_ASSERT(o.findAtOffset(6) == &o["k"]);
++  JSONTEST_ASSERT(o.findAtOffset(9) == &o);
++  JSONTEST_ASSERT(o.findAtOffset(13) == &o);
++  JSONTEST_ASSERT(o.findAtOffset(14) == nullptr);
++}
++
++// covers: R8, R9
++JSONTEST_FIXTURE_LOCAL(FindAtOffsetTest, offsetsAfterSkippedBom) {
++  Json::Value root;
++  JSONTEST_ASSERT(parseDocument("\xEF\xBB\xBF{\"k\": 1}", &root));
++  const Json::Value& r = root;
++  JSONTEST_ASSERT(r.findAtOffset(0) == &r);
++  JSONTEST_ASSERT(r.findAtOffset(2) == &r);
++  JSONTEST_ASSERT(r.findAtOffset(6) == &r["k"]);
++  JSONTEST_ASSERT(r.findAtOffset(7) == &r);
++  JSONTEST_ASSERT(r.findAtOffset(8) == nullptr);
++}
++
++// covers: R8, R1, R6
++JSONTEST_FIXTURE_LOCAL(FindAtOffsetTest, strictModeParsedNullIsReturned) {
++  Json::CharReaderBuilder builder;
++  Json::CharReaderBuilder::strictMode(&builder.settings_);
++  Json::Value root;
++  JSONTEST_ASSERT(parseDocument("{\"x\":[true,null]}", &root, builder));
++  const Json::Value& r = root;
++  JSONTEST_ASSERT(r.findAtOffset(6) == &r["x"][0]);
++  JSONTEST_ASSERT(r.findAtOffset(9) == &r["x"][0]);
++  JSONTEST_ASSERT(r.findAtOffset(10) == &r["x"]);
++  const Json::Value* p = r.findAtOffset(11);
++  JSONTEST_ASSERT(p == &r["x"][1]);
++  JSONTEST_ASSERT(p != &Json::Value::nullSingleton());
++  JSONTEST_ASSERT(r.findAtOffset(14) == &r["x"][1]);
++  JSONTEST_ASSERT(r.findAtOffset(15) == &r["x"]);
++  JSONTEST_ASSERT(r.findAtOffset(16) == &r);
++  JSONTEST_ASSERT(r.findAtOffset(17) == nullptr);
++}
++
++// covers: R7
++JSONTEST_FIXTURE_LOCAL(FindAtOffsetTest, nonConstOverloadMatchesAndMutates) {
++  Json::Value root;
++  JSONTEST_ASSERT(parseDocument(kExampleDoc, &root));
++  const Json::Value& r = root;
++  for (ptrdiff_t o = -2; o < 40; ++o) {
++    Json::Value* mp = root.findAtOffset(o);
++    Json::Value const* cp = r.findAtOffset(o);
++    JSONTEST_ASSERT(mp == cp);
++  }
++  Json::Value* p = root.findAtOffset(18);
++  JSONTEST_ASSERT(p != nullptr);
++  if (p) {
++    *p = "zz";
++    JSONTEST_ASSERT_STRING_EQUAL("zz", r["a"][1]["b"].asString());
++  }
++  Json::Value* q = root.findAtOffset(7);
++  JSONTEST_ASSERT(q == &root["a"][0]);
++  if (q) {
++    *q = 99;
++    JSONTEST_ASSERT_EQUAL(99, r["a"][0].asInt());
++  }
++}
++
++// covers: R2
++JSONTEST_FIXTURE_LOCAL(FindAtOffsetTest, pruningExample) {
++  Json::Value arr;
++  arr.append(1);
++  arr.setOffsetStart(0);
++  arr.setOffsetLimit(3);
++  arr[0].setOffsetStart(5);
++  arr[0].setOffsetLimit(8);
++  JSONTEST_ASSERT(arr.findAtOffset(6) == nullptr);
++  JSONTEST_ASSERT(arr.findAtOffset(1) == &arr);
++  JSONTEST_ASSERT(arr.findAtOffset(3) == nullptr);
++  const Json::Value& c = arr;
++  JSONTEST_ASSERT(c.findAtOffset(6) == nullptr);
++  JSONTEST_ASSERT(c.findAtOffset(0) == &c);
++}
++
++// covers: R1, R4
++JSONTEST_FIXTURE_LOCAL(FindAtOffsetTest, unpositionedScalarsYieldNull) {
++  std::vector<Json::Value> values;
++  values.push_back(Json::Value());
++  values.push_back(Json::Value(-3));
++  values.push_back(Json::Value(3u));
++  values.push_back(Json::Value(2.5));
++  values.push_back(Json::Value("s"));
++  values.push_back(Json::Value(true));
++  values.push_back(Json::Value(Json::arrayValue));
++  values.push_back(Json::Value(Json::objectValue));
++  for (auto& v : values) {
++    JSONTEST_ASSERT(v.findAtOffset(0) == nullptr);
++    JSONTEST_ASSERT(v.findAtOffset(-1) == nullptr);
++    JSONTEST_ASSERT(v.findAtOffset(5) == nullptr);
++    const Json::Value& cv = v;
++    JSONTEST_ASSERT(cv.findAtOffset(0) == nullptr);
++  }
++  // start > limit is unpositioned as well.
++  Json::Value n(3);
++  n.setOffsetStart(5);
++  n.setOffsetLimit(2);
++  JSONTEST_ASSERT(n.findAtOffset(3) == nullptr);
++  JSONTEST_ASSERT(n.findAtOffset(5) == nullptr);
++  JSONTEST_ASSERT(n.findAtOffset(2) == nullptr);
++  // start == limit, nonzero.
++  Json::Value s("x");
++  s.setOffsetStart(4);
++  s.setOffsetLimit(4);
++  JSONTEST_ASSERT(s.findAtOffset(4) == nullptr);
++}
++
++// covers: R1, R3
++JSONTEST_FIXTURE_LOCAL(FindAtOffsetTest, positionedValuesOfEveryTypeReturnThis) {
++  std::vector<Json::Value> values;
++  values.push_back(Json::Value());
++  values.push_back(Json::Value(-3));
++  values.push_back(Json::Value(3u));
++  values.push_back(Json::Value(2.5));
++  values.push_back(Json::Value("s"));
++  values.push_back(Json::Value(false));
++  values.push_back(Json::Value(Json::arrayValue));
++  values.push_back(Json::Value(Json::objectValue));
++  for (auto& v : values) {
++    v.setOffsetStart(2);
++    v.setOffsetLimit(5);
++  }
++  for (auto& v : values) {
++    JSONTEST_ASSERT(v.findAtOffset(2) == &v);
++    JSONTEST_ASSERT(v.findAtOffset(4) == &v);
++    JSONTEST_ASSERT(v.findAtOffset(5) == nullptr);
++    JSONTEST_ASSERT(v.findAtOffset(1) == nullptr);
++    const Json::Value& cv = v;
++    JSONTEST_ASSERT(cv.findAtOffset(3) == &cv);
++  }
++}
++
++// covers: R4, R5
++JSONTEST_FIXTURE_LOCAL(FindAtOffsetTest, unpositionedContainerIsTransparent) {
++  Json::Value arr(Json::arrayValue);
++  arr.append(1);
++  arr.append(2);
++  arr[0].setOffsetStart(0);
++  arr[0].setOffsetLimit(3);
++  arr[1].setOffsetStart(5);
++  arr[1].setOffsetLimit(8);
++  JSONTEST_ASSERT(arr.findAtOffset(1) == &arr[0]);
++  JSONTEST_ASSERT(arr.findAtOffset(6) == &arr[1]);
++  JSONTEST_ASSERT(arr.findAtOffset(4) == nullptr);
++  JSONTEST_ASSERT(arr.findAtOffset(8) == nullptr);
++
++  // start == limit (nonzero) container is still unpositioned.
++  arr.setOffsetStart(4);
++  arr.setOffsetLimit(4);
++  JSONTEST_ASSERT(arr.findAtOffset(4) == nullptr);
++  JSONTEST_ASSERT(arr.findAtOffset(6) == &arr[1]);
++
++  // start > limit container is unpositioned: never returned, children searched.
++  arr.setOffsetStart(10);
++  arr.setOffsetLimit(0);
++  JSONTEST_ASSERT(arr.findAtOffset(1) == &arr[0]);
++  JSONTEST_ASSERT(arr.findAtOffset(4) == nullptr);
++  JSONTEST_ASSERT(arr.findAtOffset(10) == nullptr);
++}
++
++// covers: R5
++JSONTEST_FIXTURE_LOCAL(FindAtOffsetTest, arrayFirstMatchingChildWins) {
++  Json::Value arr(Json::arrayValue);
++  arr.append(1);
++  arr.append(2);
++  arr.append(3);
++  arr[0].setOffsetStart(20);
++  arr[0].setOffsetLimit(30);
++  arr[1].setOffsetStart(0);
++  arr[1].setOffsetLimit(10);
++  arr[2].setOffsetStart(0);
++  arr[2].setOffsetLimit(10);
++  JSONTEST_ASSERT(arr.findAtOffset(5) == &arr[1]);
++  // Positioned parent containing the offset: first matching child still wins.
++  arr.setOffsetStart(0);
++  arr.setOffsetLimit(40);
++  JSONTEST_ASSERT(arr.findAtOffset(5) == &arr[1]);
++  JSONTEST_ASSERT(arr.findAtOffset(25) == &arr[0]);
++  JSONTEST_ASSERT(arr.findAtOffset(35) == &arr);
++}
++
++// covers: R5
++JSONTEST_FIXTURE_LOCAL(FindAtOffsetTest, objectMembersVisitedInNameOrder) {
++  Json::Value obj(Json::objectValue);
++  obj["b"] = 1;
++  obj["a"] = 2;
++  obj["b"].setOffsetStart(0);
++  obj["b"].setOffsetLimit(10);
++  obj["a"].setOffsetStart(0);
++  obj["a"].setOffsetLimit(10);
++  JSONTEST_ASSERT(obj.findAtOffset(5) == &obj["a"]);
++  obj["a"].setOffsetStart(20);
++  obj["a"].setOffsetLimit(30);
++  JSONTEST_ASSERT(obj.findAtOffset(5) == &obj["b"]);
++  JSONTEST_ASSERT(obj.findAtOffset(25) == &obj["a"]);
++  JSONTEST_ASSERT(obj.findAtOffset(15) == nullptr);
++}
++
++// covers: R2, R3, R4, R5, R6
++JSONTEST_FIXTURE_LOCAL(FindAtOffsetTest, pruningAtDepthAndDeepestMatch) {
++  Json::Value top(Json::arrayValue);
++  top.append(Json::Value(Json::arrayValue));
++  top[0].append(9);
++  top.append(7);
++  top[0].setOffsetStart(0);
++  top[0].setOffsetLimit(2);
++  top[0][0].setOffsetStart(4);
++  top[0][0].setOffsetLimit(6);
++  top[1].setOffsetStart(3);
++  top[1].setOffsetLimit(6);
++  // top[0] does not contain 5, so its child (which would) is not examined.
++  JSONTEST_ASSERT(top.findAtOffset(5) == &top[1]);
++  JSONTEST_ASSERT(top.findAtOffset(1) == &top[0]);
++  JSONTEST_ASSERT(top.findAtOffset(2) == nullptr);
++
++  // Deepest match through nested positioned containers.
++  Json::Value outer(Json::objectValue);
++  outer["k"] = Json::Value(Json::arrayValue);
++  outer["k"].append(Json::Value(Json::objectValue));
++  outer["k"][0]["z"] = "v";
++  outer.setOffsetStart(0);
++  outer.setOffsetLimit(50);
++  outer["k"].setOffsetStart(10);
++  outer["k"].setOffsetLimit(40);
++  outer["k"][0].setOffsetStart(15);
++  outer["k"][0].setOffsetLimit(35);
++  outer["k"][0]["z"].setOffsetStart(20);
++  outer["k"][0]["z"].setOffsetLimit(25);
++  JSONTEST_ASSERT(outer.findAtOffset(22) == &outer["k"][0]["z"]);
++  JSONTEST_ASSERT(outer.findAtOffset(30) == &outer["k"][0]);
++  JSONTEST_ASSERT(outer.findAtOffset(12) == &outer["k"]);
++  JSONTEST_ASSERT(outer.findAtOffset(45) == &outer);
++  JSONTEST_ASSERT(outer.findAtOffset(50) == nullptr);
++}
++
++// covers: R10
++JSONTEST_FIXTURE_LOCAL(FindAtOffsetTest, copiesFindNodesInsideCopy) {
++  Json::Value root;
++  JSONTEST_ASSERT(parseDocument(kExampleDoc, &root));
++  Json::Value copy(root);
++  const Json::Value& c = copy;
++  JSONTEST_ASSERT(c.findAtOffset(18) == &c["a"][1]["b"]);
++  JSONTEST_ASSERT(c.findAtOffset(18) != root.findAtOffset(18));
++  JSONTEST_ASSERT(c.findAtOffset(0) == &c);
++  JSONTEST_ASSERT(c.findAtOffset(9) == &c["a"]);
++  JSONTEST_ASSERT(c.findAtOffset(35) == nullptr);
++
++  Json::Value assigned;
++  assigned = root;
++  const Json::Value& a = assigned;
++  JSONTEST_ASSERT(a.findAtOffset(7) == &a["a"][0]);
++  JSONTEST_ASSERT(a.findAtOffset(7) != &root["a"][0]);
++  JSONTEST_ASSERT(a.findAtOffset(31) == &a["c"]);
++  JSONTEST_ASSERT(a.findAtOffset(-1) == nullptr);
++}
++
++// covers: R11, R4
++JSONTEST_FIXTURE_LOCAL(FindAtOffsetTest, wrappedParsedSubtreeIsFound) {
++  Json::Value root;
++  JSONTEST_ASSERT(parseDocument(kExampleDoc, &root));
++  Json::Value w(Json::objectValue);
++  w["aaa"] = 5; // unpositioned scalar, visited before "doc"
++  w["doc"] = root;
++  const Json::Value& cw = w;
++  JSONTEST_ASSERT(cw.findAtOffset(18) == &cw["doc"]["a"][1]["b"]);
++  JSONTEST_ASSERT(cw.findAtOffset(0) == &cw["doc"]);
++  JSONTEST_ASSERT(cw.findAtOffset(34) == &cw["doc"]);
++  JSONTEST_ASSERT(cw.findAtOffset(7) == &cw["doc"]["a"][0]);
++  JSONTEST_ASSERT(cw.findAtOffset(13) == &cw["doc"]["a"][1]);
++  JSONTEST_ASSERT(cw.findAtOffset(35) == nullptr);
++  JSONTEST_ASSERT(cw.findAtOffset(-1) == nullptr);
++  JSONTEST_ASSERT(w.findAtOffset(30) == &w["doc"]["c"]);
++}
++
++// covers: R11, R7, R5
++JSONTEST_FIXTURE_LOCAL(FindAtOffsetTest, wrappedInArrayAndMutated) {
++  Json::Value root;
++  JSONTEST_ASSERT(parseDocument("[true, 2]", &root));
++  Json::Value outer(Json::arrayValue);
++  outer.append(Json::Value(Json::arrayValue));
++  outer.append(root);
++  outer.append(root);
++  // First copy (index 1) wins over the identical second copy (index 2).
++  JSONTEST_ASSERT(outer.findAtOffset(7) == &outer[1][1]);
++  JSONTEST_ASSERT(outer.findAtOffset(1) == &outer[1][0]);
++  JSONTEST_ASSERT(outer.findAtOffset(0) == &outer[1]);
++  JSONTEST_ASSERT(outer.findAtOffset(9) == nullptr);
++  Json::Value* p = outer.findAtOffset(7);
++  JSONTEST_ASSERT(p != nullptr);
++  if (p) {
++    *p = 42;
++    JSONTEST_ASSERT_EQUAL(42, outer[1][1].asInt());
++    JSONTEST_ASSERT_EQUAL(2, outer[2][1].asInt());
++    JSONTEST_ASSERT_EQUAL(2, root[1].asInt());
++  }
++}
++
++int main(int argc, const char* argv[]) {
++  JsonTest::Runner runner;
++  for (auto& local : local_) {
++    runner.add(local);
++  }
++  return runner.runCommandLine(argc, argv);
++}

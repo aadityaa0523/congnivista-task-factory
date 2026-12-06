@@ -1,0 +1,22 @@
+[metadata]
+name = "open-source-parsers__jsoncpp-value-at-offset"
+instance_id = "open-source-parsers__jsoncpp-value-at-offset"
+task = "swe-feature-implementation"
+source_repo = "open-source-parsers/jsoncpp"
+base_commit = "8519b8381f3c741ad1421f88237b1deda0b11412"
+license = "MIT"
+programming_language = "cpp"
+title = "Locate the deepest parsed value at a source offset"
+variation_axis = "cross-module"
+
+[environment]
+docker_image = ""
+network_mode = "public"
+build_timeout_sec = 1800.0
+
+[agent]
+timeout_sec = 3600.0
+
+[verifier]
+environment_mode = "shared"
+timeout_sec = 1800.0

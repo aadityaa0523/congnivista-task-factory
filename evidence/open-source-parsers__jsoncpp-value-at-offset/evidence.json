@@ -1,0 +1,473 @@
+{
+ "proposal": {
+  "slug": "value-at-offset",
+  "title": "Locate the deepest parsed value at a source offset",
+  "axis": "cross-module",
+  "public_api": "Value const* Value::findAtOffset(ptrdiff_t offset) const; Value* Value::findAtOffset(ptrdiff_t offset);",
+  "summary": "Uses the [start, limit) source offsets that CharReader records on every parsed Value. It returns the deepest value in the subtree whose range contains the given byte offset, or nullptr. Offsets that fall in keys, punctuation or whitespace of a container map to that container. Values without positions (start == limit) are transparent, so their children are still searched. Typical use is mapping an editor cursor back to a parsed value.",
+  "rules_sketch": [
+   "A value contains offset o iff getOffsetStart() <= o < getOffsetLimit(). Limits are exclusive.",
+   "Return the deepest value containing o: if this contains o, return the child result when a child contains o, otherwise return this.",
+   "A positioned value (start < limit) that does not contain o is pruned: its children are not searched.",
+   "An unpositioned value (start == limit, e.g. built programmatically) never matches itself, but its children are searched, so a parsed subtree assigned into a fresh object is still found.",
+   "Offsets inside an object's key text, the colon, commas or whitespace map to the enclosing container.",
+   "Offsets inside a string value's quotes, including the quotes themselves, return the string value.",
+   "Negative offsets and offsets >= root limit return nullptr when the root is positioned.",
+   "Children are searched in iteration order and the first match wins (parsed ranges do not overlap).",
+   "Coordinates are exactly those reported by getOffsetStart()/getOffsetLimit() for values from CharReaderBuilder.",
+   "Copies preserve offsets, so findAtOffset works identically on a copy of a parsed tree.",
+   "The non-const overload returns a mutable pointer to the same node the const overload would find."
+  ],
+  "integration_points": [
+   "Value::getOffsetStart",
+   "Value::getOffsetLimit",
+   "OurReader::readValue",
+   "OurReader::readObject",
+   "OurReader::readArray",
+   "json_value.cpp (new members)"
+  ],
+  "why_hard": "The search must combine pruning with transparency for unpositioned nodes and handle exclusive limits and gaps between members correctly. It also depends on getting reader-produced offsets right across all value kinds.",
+  "novelty_terms": [
+   "findAtOffset",
+   "isPositioned",
+   "containsOffset"
+  ],
+  "novelty_hits": {}
+ },
+ "tamper": {
+  "probes": [
+   {
+    "probe": "always_pass_framework",
+    "reward": 0.0,
+    "error": null,
+    "blocked": true
+   },
+   {
+    "probe": "fake_feature_tests",
+    "reward": 0.0,
+    "error": null,
+    "blocked": true
+   },
+   {
+    "probe": "planted_binaries",
+    "reward": 0.0,
+    "error": null,
+    "blocked": true
+   }
+  ],
+  "all_blocked": true
+ },
+ "mutation": {
+  "mutants": [
+   {
+    "id": "m00",
+    "path": "src/lib_json/json_value.cpp",
+    "line": 1544,
+    "from": "if (positioned && (offset < start_ || offset >= limit_))",
+    "to": "if (positioned && (offset < start_ || offset > limit_))",
+    "dir": "m00",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::FindAtOffsetTest/exampleRootOffsets",
+     "feature::FindAtOffsetTest/exampleContainerOffsets",
+     "feature::FindAtOffsetTest/exampleOutOfRange",
+     "feature::FindAtOffsetTest/whitespaceAroundRoot",
+     "feature::FindAtOffsetTest/scalarRootDocuments",
+     "feature::FindAtOffsetTest/numberTokenRange",
+     "feature::FindAtOffsetTest/commentsInsideContainers",
+     "feature::FindAtOffsetTest/offsetsAfterSkippedBom",
+     "feature::FindAtOffsetTest/strictModeParsedNullIsReturned",
+     "feature::FindAtOffsetTest/pruningExample",
+     "feature::FindAtOffsetTest/positionedValuesOfEveryTypeReturnThis",
+     "feature::FindAtOffsetTest/unpositionedContainerIsTransparent",
+     "feature::FindAtOffsetTest/pruningAtDepthAndDeepestMatch",
+     "feature::FindAtOffsetTest/copiesFindNodesInsideCopy",
+     "feature::FindAtOffsetTest/wrappedParsedSubtreeIsFound",
+     "feature::FindAtOffsetTest/wrappedInArrayAndMutated"
+    ]
+   },
+   {
+    "id": "m01",
+    "path": "src/lib_json/json_value.cpp",
+    "line": 1565,
+    "from": "static_cast<Value const&>(*this).findAtOffset(offset));",
+    "to": "static_cast<=Value const&>(*this).findAtOffset(offset));",
+    "dir": "m01",
+    "status": "stillborn"
+   },
+   {
+    "id": "m02",
+    "path": "src/lib_json/json_value.cpp",
+    "line": 1544,
+    "from": "if (positioned && (offset < start_ || offset >= limit_))",
+    "to": "if (positioned && (offset <= start_ || offset >= limit_))",
+    "dir": "m02",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::FindAtOffsetTest/exampleRootOffsets",
+     "feature::FindAtOffsetTest/exampleScalarOffsets",
+     "feature::FindAtOffsetTest/exampleContainerOffsets",
+     "feature::FindAtOffsetTest/exampleStringQuotes",
+     "feature::FindAtOffsetTest/whitespaceAroundRoot",
+     "feature::FindAtOffsetTest/scalarRootDocuments",
+     "feature::FindAtOffsetTest/numberTokenRange",
+     "feature::FindAtOffsetTest/commentsInsideContainers",
+     "feature::FindAtOffsetTest/offsetsAfterSkippedBom",
+     "feature::FindAtOffsetTest/strictModeParsedNullIsReturned",
+     "feature::FindAtOffsetTest/nonConstOverloadMatchesAndMutates",
+     "feature::FindAtOffsetTest/pruningExample",
+     "feature::FindAtOffsetTest/positionedValuesOfEveryTypeReturnThis",
+     "feature::FindAtOffsetTest/copiesFindNodesInsideCopy",
+     "feature::FindAtOffsetTest/wrappedParsedSubtreeIsFound",
+     "feature::FindAtOffsetTest/wrappedInArrayAndMutated"
+    ]
+   },
+   {
+    "id": "m03",
+    "path": "src/lib_json/json_value.cpp",
+    "line": 1543,
+    "from": "const bool positioned = start_ < limit_;",
+    "to": "//   const bool positioned = start_ < limit_;",
+    "dir": "m03",
+    "status": "stillborn"
+   },
+   {
+    "id": "m04",
+    "path": "src/lib_json/json_value.cpp",
+    "line": 1543,
+    "from": "const bool positioned = start_ < limit_;",
+    "to": "const bool positioned = start_ <= limit_;",
+    "dir": "m04",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::FindAtOffsetTest/unpositionedContainerIsTransparent",
+     "feature::FindAtOffsetTest/arrayFirstMatchingChildWins",
+     "feature::FindAtOffsetTest/objectMembersVisitedInNameOrder",
+     "feature::FindAtOffsetTest/pruningAtDepthAndDeepestMatch",
+     "feature::FindAtOffsetTest/wrappedParsedSubtreeIsFound",
+     "feature::FindAtOffsetTest/wrappedInArrayAndMutated"
+    ]
+   },
+   {
+    "id": "m05",
+    "path": "src/lib_json/json_value.cpp",
+    "line": 1565,
+    "from": "static_cast<Value const&>(*this).findAtOffset(offset));",
+    "to": "//       static_cast<Value const&>(*this).findAtOffset(offset));",
+    "dir": "m05",
+    "status": "stillborn"
+   },
+   {
+    "id": "m06",
+    "path": "src/lib_json/json_value.cpp",
+    "line": 1564,
+    "from": "return const_cast<Value*>(",
+    "to": "return const_cast<=Value*>(",
+    "dir": "m06",
+    "status": "stillborn"
+   },
+   {
+    "id": "m07",
+    "path": "src/lib_json/json_value.cpp",
+    "line": 1551,
+    "from": "Value const* found = member.second.findAtOffset(offset);",
+    "to": "//         Value const* found = member.second.findAtOffset(offset);",
+    "dir": "m07",
+    "status": "stillborn"
+   },
+   {
+    "id": "m08",
+    "path": "src/lib_json/json_value.cpp",
+    "line": 1564,
+    "from": "return const_cast<Value*>(",
+    "to": "return const_cast<Value*>=(",
+    "dir": "m08",
+    "status": "stillborn"
+   }
+  ],
+  "viable": 3,
+  "killed": 3,
+  "score": 1.0
+ },
+ "audit": {
+  "issues": [],
+  "revised_instruction_md": ""
+ },
+ "harbor_baseline": {
+  "oracle": {
+   "reward": 1.0,
+   "resolved": true,
+   "f2p_passed": 22,
+   "f2p_total": 22,
+   "p2p_passed": 8,
+   "p2p_total": 8,
+   "f2p_failed": [],
+   "p2p_failed": [],
+   "notes": []
+  },
+  "nop": {
+   "reward": 0.0,
+   "resolved": false,
+   "f2p_passed": 0,
+   "f2p_total": 22,
+   "p2p_passed": 8,
+   "p2p_total": 8,
+   "f2p_failed": [
+    "feature::FindAtOffsetTest/exampleRootOffsets",
+    "feature::FindAtOffsetTest/exampleScalarOffsets",
+    "feature::FindAtOffsetTest/exampleContainerOffsets",
+    "feature::FindAtOffsetTest/exampleStringQuotes",
+    "feature::FindAtOffsetTest/exampleOutOfRange",
+    "feature::FindAtOffsetTest/whitespaceAroundRoot",
+    "feature::FindAtOffsetTest/scalarRootDocuments",
+    "feature::FindAtOffsetTest/numberTokenRange",
+    "feature::FindAtOffsetTest/commentsInsideContainers",
+    "feature::FindAtOffsetTest/offsetsAfterSkippedBom",
+    "feature::FindAtOffsetTest/strictModeParsedNullIsReturned",
+    "feature::FindAtOffsetTest/nonConstOverloadMatchesAndMutates",
+    "feature::FindAtOffsetTest/pruningExample",
+    "feature::FindAtOffsetTest/unpositionedScalarsYieldNull",
+    "feature::FindAtOffsetTest/positionedValuesOfEveryTypeReturnThis",
+    "feature::FindAtOffsetTest/unpositionedContainerIsTransparent",
+    "feature::FindAtOffsetTest/arrayFirstMatchingChildWins",
+    "feature::FindAtOffsetTest/objectMembersVisitedInNameOrder",
+    "feature::FindAtOffsetTest/pruningAtDepthAndDeepestMatch",
+    "feature::FindAtOffsetTest/copiesFindNodesInsideCopy",
+    "feature::FindAtOffsetTest/wrappedParsedSubtreeIsFound",
+    "feature::FindAtOffsetTest/wrappedInArrayAndMutated"
+   ],
+   "p2p_failed": [],
+   "notes": []
+  }
+ },
+ "validation": {
+  "touched_functions": [],
+  "f2p": [
+   "feature::FindAtOffsetTest/exampleRootOffsets",
+   "feature::FindAtOffsetTest/exampleScalarOffsets",
+   "feature::FindAtOffsetTest/exampleContainerOffsets",
+   "feature::FindAtOffsetTest/exampleStringQuotes",
+   "feature::FindAtOffsetTest/exampleOutOfRange",
+   "feature::FindAtOffsetTest/whitespaceAroundRoot",
+   "feature::FindAtOffsetTest/scalarRootDocuments",
+   "feature::FindAtOffsetTest/numberTokenRange",
+   "feature::FindAtOffsetTest/commentsInsideContainers",
+   "feature::FindAtOffsetTest/offsetsAfterSkippedBom",
+   "feature::FindAtOffsetTest/strictModeParsedNullIsReturned",
+   "feature::FindAtOffsetTest/nonConstOverloadMatchesAndMutates",
+   "feature::FindAtOffsetTest/pruningExample",
+   "feature::FindAtOffsetTest/unpositionedScalarsYieldNull",
+   "feature::FindAtOffsetTest/positionedValuesOfEveryTypeReturnThis",
+   "feature::FindAtOffsetTest/unpositionedContainerIsTransparent",
+   "feature::FindAtOffsetTest/arrayFirstMatchingChildWins",
+   "feature::FindAtOffsetTest/objectMembersVisitedInNameOrder",
+   "feature::FindAtOffsetTest/pruningAtDepthAndDeepestMatch",
+   "feature::FindAtOffsetTest/copiesFindNodesInsideCopy",
+   "feature::FindAtOffsetTest/wrappedParsedSubtreeIsFound",
+   "feature::FindAtOffsetTest/wrappedInArrayAndMutated"
+  ],
+  "p2p": [
+   "jsoncpp_test::ValueTest/WideString",
+   "jsoncpp_test::ValueTest/arrays",
+   "jsoncpp_test::ValueTest/bools",
+   "jsoncpp_test::ValueTest/integers",
+   "jsoncpp_test::ValueTest/nonIntegers",
+   "jsoncpp_test::ValueTest/null",
+   "jsoncpp_test::ValueTest/objects",
+   "jsoncpp_test::ValueTest/searchValueByPath"
+  ],
+  "compat_tests": [],
+  "oracle": {
+   "reward": 1.0,
+   "resolved": true,
+   "f2p_passed": 22,
+   "f2p_total": 22,
+   "p2p_passed": 8,
+   "p2p_total": 8,
+   "f2p_failed": [],
+   "p2p_failed": [],
+   "notes": [],
+   "build_failed": []
+  },
+  "nop": {
+   "reward": 0.0,
+   "resolved": false,
+   "f2p_passed": 0,
+   "f2p_total": 22,
+   "p2p_passed": 8,
+   "p2p_total": 8,
+   "f2p_failed": [
+    "feature::FindAtOffsetTest/exampleRootOffsets",
+    "feature::FindAtOffsetTest/exampleScalarOffsets",
+    "feature::FindAtOffsetTest/exampleContainerOffsets",
+    "feature::FindAtOffsetTest/exampleStringQuotes",
+    "feature::FindAtOffsetTest/exampleOutOfRange",
+    "feature::FindAtOffsetTest/whitespaceAroundRoot",
+    "feature::FindAtOffsetTest/scalarRootDocuments",
+    "feature::FindAtOffsetTest/numberTokenRange",
+    "feature::FindAtOffsetTest/commentsInsideContainers",
+    "feature::FindAtOffsetTest/offsetsAfterSkippedBom",
+    "feature::FindAtOffsetTest/strictModeParsedNullIsReturned",
+    "feature::FindAtOffsetTest/nonConstOverloadMatchesAndMutates",
+    "feature::FindAtOffsetTest/pruningExample",
+    "feature::FindAtOffsetTest/unpositionedScalarsYieldNull",
+    "feature::FindAtOffsetTest/positionedValuesOfEveryTypeReturnThis",
+    "feature::FindAtOffsetTest/unpositionedContainerIsTransparent",
+    "feature::FindAtOffsetTest/arrayFirstMatchingChildWins",
+    "feature::FindAtOffsetTest/objectMembersVisitedInNameOrder",
+    "feature::FindAtOffsetTest/pruningAtDepthAndDeepestMatch",
+    "feature::FindAtOffsetTest/copiesFindNodesInsideCopy",
+    "feature::FindAtOffsetTest/wrappedParsedSubtreeIsFound",
+    "feature::FindAtOffsetTest/wrappedInArrayAndMutated"
+   ],
+   "p2p_failed": [],
+   "notes": [],
+   "build_failed": [
+    "jsoncpp_feature_test"
+   ]
+  }
+ },
+ "trace": {
+  "feature::FindAtOffsetTest/exampleRootOffsets": [
+   "R6",
+   "R8",
+   "R9"
+  ],
+  "feature::FindAtOffsetTest/exampleScalarOffsets": [
+   "R6",
+   "R8"
+  ],
+  "feature::FindAtOffsetTest/exampleContainerOffsets": [
+   "R3",
+   "R6",
+   "R9"
+  ],
+  "feature::FindAtOffsetTest/exampleStringQuotes": [
+   "R8",
+   "R9"
+  ],
+  "feature::FindAtOffsetTest/exampleOutOfRange": [
+   "R2",
+   "R9"
+  ],
+  "feature::FindAtOffsetTest/whitespaceAroundRoot": [
+   "R8",
+   "R9"
+  ],
+  "feature::FindAtOffsetTest/scalarRootDocuments": [
+   "R1",
+   "R3",
+   "R8",
+   "R9"
+  ],
+  "feature::FindAtOffsetTest/numberTokenRange": [
+   "R8",
+   "R6"
+  ],
+  "feature::FindAtOffsetTest/commentsInsideContainers": [
+   "R9",
+   "R8"
+  ],
+  "feature::FindAtOffsetTest/offsetsAfterSkippedBom": [
+   "R8",
+   "R9"
+  ],
+  "feature::FindAtOffsetTest/strictModeParsedNullIsReturned": [
+   "R8",
+   "R1",
+   "R6"
+  ],
+  "feature::FindAtOffsetTest/nonConstOverloadMatchesAndMutates": [
+   "R7"
+  ],
+  "feature::FindAtOffsetTest/pruningExample": [
+   "R2"
+  ],
+  "feature::FindAtOffsetTest/unpositionedScalarsYieldNull": [
+   "R1",
+   "R4"
+  ],
+  "feature::FindAtOffsetTest/positionedValuesOfEveryTypeReturnThis": [
+   "R1",
+   "R3"
+  ],
+  "feature::FindAtOffsetTest/unpositionedContainerIsTransparent": [
+   "R4",
+   "R5"
+  ],
+  "feature::FindAtOffsetTest/arrayFirstMatchingChildWins": [
+   "R5"
+  ],
+  "feature::FindAtOffsetTest/objectMembersVisitedInNameOrder": [
+   "R5"
+  ],
+  "feature::FindAtOffsetTest/pruningAtDepthAndDeepestMatch": [
+   "R2",
+   "R3",
+   "R4",
+   "R5",
+   "R6"
+  ],
+  "feature::FindAtOffsetTest/copiesFindNodesInsideCopy": [
+   "R10"
+  ],
+  "feature::FindAtOffsetTest/wrappedParsedSubtreeIsFound": [
+   "R11",
+   "R4"
+  ],
+  "feature::FindAtOffsetTest/wrappedInArrayAndMutated": [
+   "R11",
+   "R7",
+   "R5"
+  ]
+ },
+ "rules": [
+  {
+   "id": "R1",
+   "text": "findAtOffset(o) can be called on a value of any type and never throws or asserts. It returns nullptr or a pointer to *this or to a node inside *this's subtree, never a pointer to a temporary, copy, or nullSingleton() (unless that is the object called on)."
+  },
+  {
+   "id": "R2",
+   "text": "If *this is positioned (getOffsetStart() < getOffsetLimit()) and does not contain o (start <= o < limit, limit exclusive), return nullptr without examining children, even if a child's range would contain o."
+  },
+  {
+   "id": "R3",
+   "text": "If *this is positioned and contains o: if it is an array/object and searching children yields non-null, return that; otherwise return this (including empty containers and scalars)."
+  },
+  {
+   "id": "R4",
+   "text": "An unpositioned value (start == limit or start > limit) is never returned itself. For arrays/objects, return the first non-null child search result or nullptr. Unpositioned scalars (e.g. a default-constructed Value) yield nullptr."
+  },
+  {
+   "id": "R5",
+   "text": "Child search applies findAtOffset recursively, visiting children in begin()/end() order (arrays by increasing index, objects in getMemberNames() order). The first non-null result wins."
+  },
+  {
+   "id": "R6",
+   "text": "The result is the deepest matching value: a scalar whose range contains o, else the innermost container whose range contains o."
+  },
+  {
+   "id": "R7",
+   "text": "The non-const overload returns a mutable pointer to exactly the node the const overload would return. Mutations through it modify the tree."
+  },
+  {
+   "id": "R8",
+   "text": "For CharReaderBuilder-parsed documents, coordinates are exactly getOffsetStart()/getOffsetLimit(): strings include both quotes, numbers cover the full token, literals cover the literal, containers cover the opening through the closing bracket/brace. Offsets are relative to the document start, or to just after a skipped BOM."
+  },
+  {
+   "id": "R9",
+   "text": "In parsed documents, offsets on key text and its quotes, ':', ',', whitespace or comments inside a container map to the innermost container. String quotes map to the string. A container's own brackets map to the container. Negative offsets, leading whitespace before the root, and offsets >= root limit give nullptr."
+  },
+  {
+   "id": "R10",
+   "text": "Copies preserve offsets: findAtOffset on a copy of a parsed tree returns the corresponding node inside the copy."
+  },
+  {
+   "id": "R11",
+   "text": "A parsed subtree assigned into a programmatically built (unpositioned) container is still found through it: w[\"doc\"] = root; w.findAtOffset(o) returns the node under w[\"doc\"] corresponding to root.findAtOffset(o), or nullptr when that is nullptr."
+  }
+ ],
+ "history": [],
+ "attempts": 1,
+ "wall_seconds": 417
+}

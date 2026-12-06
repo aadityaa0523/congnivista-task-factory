@@ -1,0 +1,60 @@
+diff --git a/include/json/value.h b/include/json/value.h
+index f14a71c..28acf47 100644
+--- a/include/json/value.h
++++ b/include/json/value.h
+@@ -714,6 +714,18 @@ public:
+   ptrdiff_t getOffsetStart() const;
+   ptrdiff_t getOffsetLimit() const;
+ 
++  /// \brief Return the deepest value in this subtree whose [start, limit)
++  /// source range contains \p offset, or nullptr.
++  ///
++  /// A value is positioned iff getOffsetStart() < getOffsetLimit().
++  /// Positioned values that do not contain the offset are pruned (their
++  /// children are not searched). Unpositioned values never match themselves
++  /// but their children are searched. Children are visited in iteration
++  /// order; the first match wins.
++  Value const* findAtOffset(ptrdiff_t offset) const;
++  /// \copydoc findAtOffset(ptrdiff_t) const
++  Value* findAtOffset(ptrdiff_t offset);
++
+ private:
+   void setType(ValueType v) {
+     bits_.value_type_ = static_cast<unsigned char>(v);
+diff --git a/src/lib_json/json_value.cpp b/src/lib_json/json_value.cpp
+index ac88109..53aa064 100644
+--- a/src/lib_json/json_value.cpp
++++ b/src/lib_json/json_value.cpp
+@@ -1539,6 +1539,32 @@ ptrdiff_t Value::getOffsetStart() const { return start_; }
+ 
+ ptrdiff_t Value::getOffsetLimit() const { return limit_; }
+ 
++Value const* Value::findAtOffset(ptrdiff_t offset) const {
++  const bool positioned = start_ < limit_;
++  if (positioned && (offset < start_ || offset >= limit_))
++    return nullptr;
++  switch (type()) {
++  case arrayValue:
++  case objectValue:
++    if (value_.map_) {
++      for (const auto& member : *value_.map_) {
++        Value const* found = member.second.findAtOffset(offset);
++        if (found)
++          return found;
++      }
++    }
++    break;
++  default:
++    break;
++  }
++  return positioned ? this : nullptr;
++}
++
++Value* Value::findAtOffset(ptrdiff_t offset) {
++  return const_cast<Value*>(
++      static_cast<Value const&>(*this).findAtOffset(offset));
++}
++
+ String Value::toStyledString() const {
+   StreamWriterBuilder builder;
+ 

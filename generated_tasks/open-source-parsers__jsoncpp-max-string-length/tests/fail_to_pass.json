@@ -1,0 +1,20 @@
+[
+ "feature::StringLimitSettingsTest/defaultsAreZero",
+ "feature::StringLimitTest/missingOrNullMeansUnlimited",
+ "feature::StringLimitSettingsTest/negativeKeyLengthInvalid",
+ "feature::StringLimitSettingsTest/fractionalStringLengthInvalid",
+ "feature::StringLimitSettingsTest/validValuesAccepted",
+ "feature::StringLimitSettingsTest/bothInvalidAndMixed",
+ "feature::StringLimitTest/realWholeNumberLimitWorks",
+ "feature::StringLimitTest/arrayElementExceedsLimit",
+ "feature::StringLimitTest/lengthIsDecodedUtf8Bytes",
+ "feature::StringLimitTest/valueLimitIgnoresKeys",
+ "feature::StringLimitTest/keyLimitIgnoresValues",
+ "feature::StringLimitTest/nestedAndRootValues",
+ "feature::StringLimitTest/nestedKeys",
+ "feature::StringLimitTest/singleQuotedStringsAndKeys",
+ "feature::StringLimitTest/numericKeys",
+ "feature::StringLimitTest/firstViolationInDocumentOrder",
+ "feature::StringLimitTest/keyCheckedBeforeColonDupAndValue",
+ "feature::StringLimitTest/readerReuseResetsLimitState"
+]

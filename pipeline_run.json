@@ -1,0 +1,72 @@
+{
+ "pipeline": "congnivista/jsoncpp-factory-0.1",
+ "run_id": "final",
+ "base_commit": "8519b8381f3c741ad1421f88237b1deda0b11412",
+ "generation_model": "claude-opus-5-5",
+ "shared_proposal_step": {
+  "model_calls": 1,
+  "n_input_tokens": 37385,
+  "n_output_tokens": 25755,
+  "n_cache_tokens": 0,
+  "cost_usd": 0.8142
+ },
+ "total_wall_seconds": 6851,
+ "tasks": [
+  {
+   "instance_id": "open-source-parsers__jsoncpp-allow-string-concatenation",
+   "model": "claude-opus-5-5",
+   "wall_seconds": 823,
+   "model_calls": 3,
+   "attempts": 1,
+   "n_input_tokens": 217953,
+   "n_output_tokens": 25954,
+   "n_cache_tokens": 0,
+   "cost_usd": 2.2627
+  },
+  {
+   "instance_id": "open-source-parsers__jsoncpp-max-string-length",
+   "model": "claude-opus-5-5",
+   "wall_seconds": 1049,
+   "model_calls": 4,
+   "attempts": 2,
+   "n_input_tokens": 333362,
+   "n_output_tokens": 46641,
+   "n_cache_tokens": 99933,
+   "cost_usd": 2.8202
+  },
+  {
+   "instance_id": "open-source-parsers__jsoncpp-inline-depth-layout",
+   "model": "claude-opus-5-5",
+   "wall_seconds": 4381,
+   "model_calls": 3,
+   "attempts": 1,
+   "n_input_tokens": 219216,
+   "n_output_tokens": 54278,
+   "n_cache_tokens": 99367,
+   "cost_usd": 2.0642
+  },
+  {
+   "instance_id": "open-source-parsers__jsoncpp-value-prune-empty",
+   "model": "claude-opus-5-5",
+   "wall_seconds": 1076,
+   "model_calls": 3,
+   "attempts": 1,
+   "n_input_tokens": 217462,
+   "n_output_tokens": 27167,
+   "n_cache_tokens": 99933,
+   "cost_usd": 1.5035
+  },
+  {
+   "instance_id": "open-source-parsers__jsoncpp-value-at-offset",
+   "model": "claude-opus-5-5",
+   "wall_seconds": 417,
+   "model_calls": 3,
+   "attempts": 1,
+   "n_input_tokens": 217895,
+   "n_output_tokens": 26661,
+   "n_cache_tokens": 199300,
+   "cost_usd": 0.7218
+  }
+ ],
+ "usage_log": "runs/final/calls.jsonl"
+}

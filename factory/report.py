@@ -44,7 +44,11 @@ def build(run_id, out=None):
     gate = json.loads((run_dir / "novelty_gate.json").read_text()) if (run_dir / "novelty_gate.json").exists() else []
     rejected = [g for g in gate if g["novelty_hits"]]
     failed = sorted(run_dir.glob("failed-*.txt"))
-    total = sum(t.get("cost_usd", 0) for t in log["tasks"]) + log.get("shared_proposal_step", {}).get("cost_usd", 0)
+    calls_file = run_dir / "calls.jsonl"
+    calls = [json.loads(ln) for ln in calls_file.read_text().splitlines()] if calls_file.exists() else []
+    # every logged call, including proposals and the attempts that were dropped
+    total = (sum(c["cost_usd"] for c in calls) if calls else
+             sum(t.get("cost_usd", 0) for t in log["tasks"]) + log.get("shared_proposal_step", {}).get("cost_usd", 0))
     n = len(log["tasks"])
     lines = [
         "# Validation report", "",
@@ -56,8 +60,9 @@ def build(run_id, out=None):
         "| Task | Variation axis | Rules | Feature tests | Regression tests | Harbor oracle / nop | "
         "Mutants caught | Cheat probes | Fairness issues fixed | Benchmark resolve@k | Attempts | API-equivalent cost |",
         "|---|---|---:|---:|---:|---|---|---|---:|---|---:|---:|", *rows, "",
-        f"Total model cost (API-equivalent; billed to a Claude plan when generated through Claude Code): **${total:.2f}** for {n} valid task(s)"
-        + (f", **${total / n:.2f} per valid task**." if n else "."), "",
+        f"Total model cost of the run, including proposals and dropped attempts ({len(calls)} calls): "
+        f"**${total:.2f}** for {n} valid task(s)" + (f", **${total / n:.2f} per valid task**." if n else ".")
+        + " API-equivalent prices; when generated through Claude Code the calls are billed to a Claude plan.", "",
         "## Task details", "", *details,
         "## Failure cases", "",
         "Nothing below was fixed by hand: every failure was either repaired by the pipeline (listed "

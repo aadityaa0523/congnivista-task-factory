@@ -1,0 +1,10 @@
+Traceback (most recent call last):
+  File "/mnt/c/Users/Aadityaa/iqoo/innodata-factory/factory/pipeline.py", line 165, in attempt
+    else:
+          
+  File "/mnt/c/Users/Aadityaa/iqoo/innodata-factory/factory/pipeline.py", line 104, in build
+    log(f"{task.slug}: harbor oracle={hb['oracle'].get('reward')} nop={hb['nop'].get('reward')}")
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/Users/Aadityaa/iqoo/innodata-factory/factory/pipeline.py", line 70, in mutation_gate
+    eq = audit.equivalent_mutants(self.ledger, task.iid, task.gold, survivors)
+RuntimeError: mutation score 0.778 still below 0.8 after strengthening the tests

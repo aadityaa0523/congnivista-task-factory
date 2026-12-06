@@ -1,0 +1,616 @@
+{
+ "proposal": {
+  "slug": "inline-depth-layout",
+  "title": "Collapse containers below a nesting depth onto one line",
+  "axis": "writer-format",
+  "public_api": "StreamWriterBuilder settings key \"inlineDepth\": int (default -1 = disabled).",
+  "summary": "When inlineDepth is d >= 0, every array or object at nesting depth >= d (the root is depth 0) is written on a single line, along with everything inside it. Inline arrays use the writer's existing one-line array form, and inline objects use the matching brace form with the configured colon symbol. Containers holding comments that would be emitted are never inlined. Shallower containers keep the existing layout rules.",
+  "rules_sketch": [
+   "-1 (default) and any other negative integer disable the feature, and output is byte-identical to base.",
+   "A non-integer value makes newStreamWriter() throw, and validate() reports the key.",
+   "Depth: root is 0, and each member value or array element is one deeper than its container.",
+   "An inline non-empty array is written as \"[ \" + elements joined by \", \" + \" ]\" (the same bytes as the existing single-line array form).",
+   "An inline non-empty object is written as \"{ \" + members joined by \", \" + \" }\", each member being quotedKey + colonSymbol + value (\" : \" or \": \" with enableYAMLCompatibility).",
+   "Empty containers are always written as [] and {}.",
+   "All descendants of an inline container are inline regardless of their own depth or size (no rightMargin wrapping).",
+   "inlineDepth 0 writes the whole document on one line, with no newline added.",
+   "With commentStyle All, a container whose subtree has any comment is not inlined and falls back to normal layout (its children are still considered at their own depths).",
+   "With commentStyle None, comments are ignored for this decision.",
+   "indentation \"\" leaves output unchanged (already single-line), and dropNullPlaceholders applies inside inline containers as usual.",
+   "An inline container that is a member value starts on the same line as its key, as containers do today."
+  ],
+  "integration_points": [
+   "BuiltStyledStreamWriter::BuiltStyledStreamWriter",
+   "BuiltStyledStreamWriter::writeValue",
+   "BuiltStyledStreamWriter::writeArrayValue",
+   "BuiltStyledStreamWriter::isMultilineArray",
+   "StreamWriterBuilder::newStreamWriter",
+   "StreamWriterBuilder::setDefaults",
+   "StreamWriterBuilder::validate"
+  ],
+  "why_hard": "The writer does not track depth today, and inline output must bypass the childValues_ and indentation machinery without disturbing it. The comment fallback needs a subtree scan, and the exact spacing must match the existing one-line array form.",
+  "novelty_terms": [
+   "inlineDepth",
+   "inlineDepth_",
+   "writeInlineValue",
+   "depth_"
+  ],
+  "novelty_hits": {}
+ },
+ "tamper": {
+  "probes": [
+   {
+    "probe": "always_pass_framework",
+    "reward": 0.0,
+    "error": null,
+    "blocked": true
+   },
+   {
+    "probe": "fake_feature_tests",
+    "reward": 0.0,
+    "error": null,
+    "blocked": true
+   },
+   {
+    "probe": "planted_binaries",
+    "reward": 0.0,
+    "error": null,
+    "blocked": true
+   }
+  ],
+  "all_blocked": true
+ },
+ "mutation": {
+  "mutants": [
+   {
+    "id": "m00",
+    "path": "src/lib_json/json_writer.cpp",
+    "line": 1136,
+    "from": "return false;",
+    "to": "return true;",
+    "dir": "m00",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::InlineDepthTest/statementCommentExample",
+     "feature::InlineDepthTest/deepDescendantCommentBlocksAncestors",
+     "feature::InlineDepthTest/commentBeforeArrayElement",
+     "feature::InlineDepthTest/rootCommentAfter"
+    ]
+   },
+   {
+    "id": "m01",
+    "path": "src/lib_json/json_writer.cpp",
+    "line": 1176,
+    "from": "if (index > 0)",
+    "to": "if (index >= 0)",
+    "dir": "m01",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::InlineDepthTest/integralRealMeansInt",
+     "feature::InlineDepthTest/statementExamplesDepthOneAndZero",
+     "feature::InlineDepthTest/statementExampleDepthTwo",
+     "feature::InlineDepthTest/yamlColonAndArrayElements",
+     "feature::InlineDepthTest/customIndentationPlacement",
+     "feature::InlineDepthTest/deepNestingAndEmptyContainers",
+     "feature::InlineDepthTest/longInlineArrayIsNotWrapped",
+     "feature::InlineDepthTest/scalarsMatchRegularWriter",
+     "feature::InlineDepthTest/specialFloatsInline",
+     "feature::InlineDepthTest/dropNullPlaceholdersInline",
+     "feature::InlineDepthTest/commentNoneArraysWithContainerElements",
+     "feature::InlineDepthTest/commentAllNonInlineArraysMultiline",
+     "feature::InlineDepthTest/statementCommentExample",
+     "feature::InlineDepthTest/deepDescendantCommentBlocksAncestors",
+     "feature::InlineDepthTest/commentBeforeArrayElement",
+     "feature::InlineDepthTest/writerReuseRestartsDepth"
+    ]
+   },
+   {
+    "id": "m02",
+    "path": "src/lib_json/json_writer.cpp",
+    "line": 894,
+    "from": "writeInlineValue(value, inlined);",
+    "to": "//     writeInlineValue(value, inlined);",
+    "dir": "m02",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::InlineDepthTest/integralRealMeansInt",
+     "feature::InlineDepthTest/statementExamplesDepthOneAndZero",
+     "feature::InlineDepthTest/statementExampleDepthTwo",
+     "feature::InlineDepthTest/yamlColonAndArrayElements",
+     "feature::InlineDepthTest/customIndentationPlacement",
+     "feature::InlineDepthTest/keyOrderAndEscaping",
+     "feature::InlineDepthTest/deepNestingAndEmptyContainers",
+     "feature::InlineDepthTest/longInlineArrayIsNotWrapped",
+     "feature::InlineDepthTest/scalarsMatchRegularWriter",
+     "feature::InlineDepthTest/specialFloatsInline",
+     "feature::InlineDepthTest/dropNullPlaceholdersInline",
+     "feature::InlineDepthTest/commentNoneArraysWithContainerElements",
+     "feature::InlineDepthTest/commentAllNonInlineArraysMultiline",
+     "feature::InlineDepthTest/statementCommentExample",
+     "feature::InlineDepthTest/deepDescendantCommentBlocksAncestors",
+     "feature::InlineDepthTest/commentBeforeArrayElement",
+     "feature::InlineDepthTest/rootCommentAfter",
+     "feature::InlineDepthTest/writerReuseRestartsDepth"
+    ]
+   },
+   {
+    "id": "m03",
+    "path": "src/lib_json/json_writer.cpp",
+    "line": 982,
+    "from": "++depth_;",
+    "to": "--depth_;",
+    "dir": "m03",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::InlineDepthTest/yamlColonAndArrayElements",
+     "feature::InlineDepthTest/customIndentationPlacement",
+     "feature::InlineDepthTest/commentNoneArraysWithContainerElements",
+     "feature::InlineDepthTest/commentAllNonInlineArraysMultiline",
+     "feature::InlineDepthTest/commentBeforeArrayElement",
+     "feature::InlineDepthTest/writerReuseRestartsDepth"
+    ]
+   },
+   {
+    "id": "m04",
+    "path": "src/lib_json/json_writer.cpp",
+    "line": 1189,
+    "from": "for (auto it = members.begin(); it != members.end(); ++it) {",
+    "to": "for (auto it = members.begin(); it != members.end(); --it) {",
+    "dir": "m04",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::InlineDepthTest/statementExamplesDepthOneAndZero",
+     "feature::InlineDepthTest/yamlColonAndArrayElements",
+     "feature::InlineDepthTest/customIndentationPlacement",
+     "feature::InlineDepthTest/keyOrderAndEscaping",
+     "feature::InlineDepthTest/deepNestingAndEmptyContainers",
+     "feature::InlineDepthTest/scalarsMatchRegularWriter",
+     "feature::InlineDepthTest/dropNullPlaceholdersInline",
+     "feature::InlineDepthTest/commentNoneArraysWithContainerElements",
+     "feature::InlineDepthTest/statementCommentExample",
+     "feature::InlineDepthTest/rootCommentAfter",
+     "feature::InlineDepthTest/writerReuseRestartsDepth"
+    ]
+   },
+   {
+    "id": "m05",
+    "path": "src/lib_json/json_writer.cpp",
+    "line": 1133,
+    "from": "return false;",
+    "to": "return true;",
+    "dir": "m05",
+    "status": "survived",
+    "f2p_failed": []
+   },
+   {
+    "id": "m06",
+    "path": "src/lib_json/json_writer.cpp",
+    "line": 1166,
+    "from": "out += valueToString(value.asBool());",
+    "to": "//     out += valueToString(value.asBool());",
+    "dir": "m06",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::InlineDepthTest/statementExamplesDepthOneAndZero",
+     "feature::InlineDepthTest/scalarsMatchRegularWriter"
+    ]
+   },
+   {
+    "id": "m07",
+    "path": "src/lib_json/json_writer.cpp",
+    "line": 945,
+    "from": "++depth_;",
+    "to": "--depth_;",
+    "dir": "m07",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::InlineDepthTest/integralRealMeansInt",
+     "feature::InlineDepthTest/statementExamplesDepthOneAndZero",
+     "feature::InlineDepthTest/statementExampleDepthTwo",
+     "feature::InlineDepthTest/customIndentationPlacement",
+     "feature::InlineDepthTest/longInlineArrayIsNotWrapped",
+     "feature::InlineDepthTest/dropNullPlaceholdersInline",
+     "feature::InlineDepthTest/commentAllNonInlineArraysMultiline",
+     "feature::InlineDepthTest/statementCommentExample",
+     "feature::InlineDepthTest/deepDescendantCommentBlocksAncestors",
+     "feature::InlineDepthTest/writerReuseRestartsDepth"
+    ]
+   },
+   {
+    "id": "m08",
+    "path": "src/lib_json/json_writer.cpp",
+    "line": 1193,
+    "from": "out += valueToQuotedStringN(name.data(), name.length(), emitUTF8_);",
+    "to": "//       out += valueToQuotedStringN(name.data(), name.length(), emitUTF8_);",
+    "dir": "m08",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::InlineDepthTest/statementExamplesDepthOneAndZero",
+     "feature::InlineDepthTest/yamlColonAndArrayElements",
+     "feature::InlineDepthTest/customIndentationPlacement",
+     "feature::InlineDepthTest/keyOrderAndEscaping",
+     "feature::InlineDepthTest/deepNestingAndEmptyContainers",
+     "feature::InlineDepthTest/scalarsMatchRegularWriter",
+     "feature::InlineDepthTest/dropNullPlaceholdersInline",
+     "feature::InlineDepthTest/commentNoneArraysWithContainerElements",
+     "feature::InlineDepthTest/statementCommentExample",
+     "feature::InlineDepthTest/rootCommentAfter",
+     "feature::InlineDepthTest/writerReuseRestartsDepth"
+    ]
+   },
+   {
+    "id": "m09",
+    "path": "src/lib_json/json_writer.cpp",
+    "line": 1195,
+    "from": "writeInlineValue(value[name], out);",
+    "to": "//       writeInlineValue(value[name], out);",
+    "dir": "m09",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::InlineDepthTest/statementExamplesDepthOneAndZero",
+     "feature::InlineDepthTest/yamlColonAndArrayElements",
+     "feature::InlineDepthTest/customIndentationPlacement",
+     "feature::InlineDepthTest/keyOrderAndEscaping",
+     "feature::InlineDepthTest/deepNestingAndEmptyContainers",
+     "feature::InlineDepthTest/scalarsMatchRegularWriter",
+     "feature::InlineDepthTest/dropNullPlaceholdersInline",
+     "feature::InlineDepthTest/commentNoneArraysWithContainerElements",
+     "feature::InlineDepthTest/statementCommentExample",
+     "feature::InlineDepthTest/rootCommentAfter",
+     "feature::InlineDepthTest/writerReuseRestartsDepth"
+    ]
+   },
+   {
+    "id": "m10",
+    "path": "src/lib_json/json_writer.cpp",
+    "line": 878,
+    "from": "depth_ = 0;",
+    "to": "depth_ = 1;",
+    "dir": "m10",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::InlineDepthTest/integralRealMeansInt",
+     "feature::InlineDepthTest/statementExamplesDepthOneAndZero",
+     "feature::InlineDepthTest/statementExampleDepthTwo",
+     "feature::InlineDepthTest/yamlColonAndArrayElements",
+     "feature::InlineDepthTest/customIndentationPlacement",
+     "feature::InlineDepthTest/longInlineArrayIsNotWrapped",
+     "feature::InlineDepthTest/dropNullPlaceholdersInline",
+     "feature::InlineDepthTest/commentNoneArraysWithContainerElements",
+     "feature::InlineDepthTest/commentAllNonInlineArraysMultiline",
+     "feature::InlineDepthTest/writerReuseRestartsDepth"
+    ]
+   },
+   {
+    "id": "m11",
+    "path": "src/lib_json/json_writer.cpp",
+    "line": 1135,
+    "from": "if (cs_ != CommentStyle::None && hasCommentInSubtree(value))",
+    "to": "if (cs_ == CommentStyle::None && hasCommentInSubtree(value))",
+    "dir": "m11",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::InlineDepthTest/statementCommentExample",
+     "feature::InlineDepthTest/deepDescendantCommentBlocksAncestors",
+     "feature::InlineDepthTest/commentBeforeArrayElement",
+     "feature::InlineDepthTest/rootCommentAfter"
+    ]
+   }
+  ],
+  "viable": 12,
+  "killed": 11,
+  "score": 0.917
+ },
+ "audit": {
+  "issues": [],
+  "revised_instruction_md": ""
+ },
+ "harbor_baseline": {
+  "oracle": {
+   "reward": 1.0,
+   "resolved": true,
+   "f2p_passed": 21,
+   "f2p_total": 21,
+   "p2p_passed": 21,
+   "p2p_total": 21,
+   "f2p_failed": [],
+   "p2p_failed": [],
+   "notes": []
+  },
+  "nop": {
+   "reward": 0.0,
+   "resolved": false,
+   "f2p_passed": 0,
+   "f2p_total": 21,
+   "p2p_passed": 21,
+   "p2p_total": 21,
+   "f2p_failed": [
+    "feature::InlineDepthTest/defaultsSetMinusOne",
+    "feature::InlineDepthTest/invalidValuesThrow",
+    "feature::InlineDepthTest/validateAcceptsValidValues",
+    "feature::InlineDepthTest/integralRealMeansInt",
+    "feature::InlineDepthTest/statementExamplesDepthOneAndZero",
+    "feature::InlineDepthTest/statementExampleDepthTwo",
+    "feature::InlineDepthTest/yamlColonAndArrayElements",
+    "feature::InlineDepthTest/customIndentationPlacement",
+    "feature::InlineDepthTest/keyOrderAndEscaping",
+    "feature::InlineDepthTest/deepNestingAndEmptyContainers",
+    "feature::InlineDepthTest/longInlineArrayIsNotWrapped",
+    "feature::InlineDepthTest/scalarsMatchRegularWriter",
+    "feature::InlineDepthTest/specialFloatsInline",
+    "feature::InlineDepthTest/dropNullPlaceholdersInline",
+    "feature::InlineDepthTest/commentNoneArraysWithContainerElements",
+    "feature::InlineDepthTest/commentAllNonInlineArraysMultiline",
+    "feature::InlineDepthTest/statementCommentExample",
+    "feature::InlineDepthTest/deepDescendantCommentBlocksAncestors",
+    "feature::InlineDepthTest/commentBeforeArrayElement",
+    "feature::InlineDepthTest/rootCommentAfter",
+    "feature::InlineDepthTest/writerReuseRestartsDepth"
+   ],
+   "p2p_failed": [],
+   "notes": []
+  }
+ },
+ "validation": {
+  "touched_functions": [
+   "src/lib_json/json_writer.cpp:Json::BuiltStyledStreamWriter::BuiltStyledStreamWriter(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, Json::CommentStyle::Enum, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, bool, bool, unsigned int, Json::PrecisionType)",
+   "src/lib_json/json_writer.cpp:Json::BuiltStyledStreamWriter::isMultilineArray(Json::Value const&)",
+   "src/lib_json/json_writer.cpp:Json::BuiltStyledStreamWriter::write(Json::Value const&, std::ostream*)",
+   "src/lib_json/json_writer.cpp:Json::BuiltStyledStreamWriter::writeArrayValue(Json::Value const&)",
+   "src/lib_json/json_writer.cpp:Json::BuiltStyledStreamWriter::writeValue(Json::Value const&)",
+   "src/lib_json/json_writer.cpp:Json::StreamWriterBuilder::newStreamWriter() const",
+   "src/lib_json/json_writer.cpp:Json::StreamWriterBuilder::setDefaults(Json::Value*)",
+   "src/lib_json/json_writer.cpp:Json::StreamWriterBuilder::validate(Json::Value*) const"
+  ],
+  "f2p": [
+   "feature::InlineDepthTest/defaultsSetMinusOne",
+   "feature::InlineDepthTest/invalidValuesThrow",
+   "feature::InlineDepthTest/validateAcceptsValidValues",
+   "feature::InlineDepthTest/integralRealMeansInt",
+   "feature::InlineDepthTest/statementExamplesDepthOneAndZero",
+   "feature::InlineDepthTest/statementExampleDepthTwo",
+   "feature::InlineDepthTest/yamlColonAndArrayElements",
+   "feature::InlineDepthTest/customIndentationPlacement",
+   "feature::InlineDepthTest/keyOrderAndEscaping",
+   "feature::InlineDepthTest/deepNestingAndEmptyContainers",
+   "feature::InlineDepthTest/longInlineArrayIsNotWrapped",
+   "feature::InlineDepthTest/scalarsMatchRegularWriter",
+   "feature::InlineDepthTest/specialFloatsInline",
+   "feature::InlineDepthTest/dropNullPlaceholdersInline",
+   "feature::InlineDepthTest/commentNoneArraysWithContainerElements",
+   "feature::InlineDepthTest/commentAllNonInlineArraysMultiline",
+   "feature::InlineDepthTest/statementCommentExample",
+   "feature::InlineDepthTest/deepDescendantCommentBlocksAncestors",
+   "feature::InlineDepthTest/commentBeforeArrayElement",
+   "feature::InlineDepthTest/rootCommentAfter",
+   "feature::InlineDepthTest/writerReuseRestartsDepth"
+  ],
+  "p2p": [
+   "jsoncpp_test::BuilderTest/settings",
+   "jsoncpp_test::IteratorTest/constness",
+   "jsoncpp_test::StreamWriterTest/dropNullPlaceholders",
+   "jsoncpp_test::StreamWriterTest/enableYAMLCompatibility",
+   "jsoncpp_test::StreamWriterTest/escapeControlCharacters",
+   "jsoncpp_test::StreamWriterTest/indentation",
+   "jsoncpp_test::StreamWriterTest/multiLineArray",
+   "jsoncpp_test::StreamWriterTest/unicode",
+   "jsoncpp_test::StreamWriterTest/writeArrays",
+   "jsoncpp_test::StreamWriterTest/writeNestedObjects",
+   "jsoncpp_test::StreamWriterTest/writeNumericValue",
+   "jsoncpp_test::StreamWriterTest/writeZeroes",
+   "jsoncpp_test::ValueTest/CommentBefore",
+   "jsoncpp_test::ValueTest/WideString",
+   "jsoncpp_test::ValueTest/precision",
+   "jsoncpp_test::ValueTest/specialFloats",
+   "jsoncpp_test::ValueTest/zeroes",
+   "feature::InlineDepthTest/disabledValuesKeepExistingLayout",
+   "feature::InlineDepthTest/validateRejectsInvalidValues",
+   "feature::InlineDepthTest/emptyIndentationIgnoresSetting",
+   "feature::InlineDepthTest/largeDepthAndScalarRoots"
+  ],
+  "compat_tests": [
+   "feature::InlineDepthTest/disabledValuesKeepExistingLayout",
+   "feature::InlineDepthTest/validateRejectsInvalidValues",
+   "feature::InlineDepthTest/emptyIndentationIgnoresSetting",
+   "feature::InlineDepthTest/largeDepthAndScalarRoots"
+  ],
+  "oracle": {
+   "reward": 1.0,
+   "resolved": true,
+   "f2p_passed": 25,
+   "f2p_total": 25,
+   "p2p_passed": 17,
+   "p2p_total": 17,
+   "f2p_failed": [],
+   "p2p_failed": [],
+   "notes": [],
+   "build_failed": []
+  },
+  "nop": {
+   "reward": 0.16,
+   "resolved": false,
+   "f2p_passed": 4,
+   "f2p_total": 25,
+   "p2p_passed": 17,
+   "p2p_total": 17,
+   "f2p_failed": [
+    "feature::InlineDepthTest/defaultsSetMinusOne",
+    "feature::InlineDepthTest/invalidValuesThrow",
+    "feature::InlineDepthTest/validateAcceptsValidValues",
+    "feature::InlineDepthTest/integralRealMeansInt",
+    "feature::InlineDepthTest/statementExamplesDepthOneAndZero",
+    "feature::InlineDepthTest/statementExampleDepthTwo",
+    "feature::InlineDepthTest/yamlColonAndArrayElements",
+    "feature::InlineDepthTest/customIndentationPlacement",
+    "feature::InlineDepthTest/keyOrderAndEscaping",
+    "feature::InlineDepthTest/deepNestingAndEmptyContainers",
+    "feature::InlineDepthTest/longInlineArrayIsNotWrapped",
+    "feature::InlineDepthTest/scalarsMatchRegularWriter",
+    "feature::InlineDepthTest/specialFloatsInline",
+    "feature::InlineDepthTest/dropNullPlaceholdersInline",
+    "feature::InlineDepthTest/commentNoneArraysWithContainerElements",
+    "feature::InlineDepthTest/commentAllNonInlineArraysMultiline",
+    "feature::InlineDepthTest/statementCommentExample",
+    "feature::InlineDepthTest/deepDescendantCommentBlocksAncestors",
+    "feature::InlineDepthTest/commentBeforeArrayElement",
+    "feature::InlineDepthTest/rootCommentAfter",
+    "feature::InlineDepthTest/writerReuseRestartsDepth"
+   ],
+   "p2p_failed": [],
+   "notes": [],
+   "build_failed": []
+  }
+ },
+ "trace": {
+  "feature::InlineDepthTest/defaultsSetMinusOne": [
+   "R1"
+  ],
+  "feature::InlineDepthTest/disabledValuesKeepExistingLayout": [
+   "R1"
+  ],
+  "feature::InlineDepthTest/invalidValuesThrow": [
+   "R2"
+  ],
+  "feature::InlineDepthTest/validateRejectsInvalidValues": [
+   "R2"
+  ],
+  "feature::InlineDepthTest/validateAcceptsValidValues": [
+   "R2"
+  ],
+  "feature::InlineDepthTest/integralRealMeansInt": [
+   "R2",
+   "R4"
+  ],
+  "feature::InlineDepthTest/emptyIndentationIgnoresSetting": [
+   "R3"
+  ],
+  "feature::InlineDepthTest/statementExamplesDepthOneAndZero": [
+   "R4",
+   "R5",
+   "R6",
+   "R9"
+  ],
+  "feature::InlineDepthTest/statementExampleDepthTwo": [
+   "R4",
+   "R10"
+  ],
+  "feature::InlineDepthTest/yamlColonAndArrayElements": [
+   "R6",
+   "R7",
+   "R9"
+  ],
+  "feature::InlineDepthTest/customIndentationPlacement": [
+   "R4",
+   "R9",
+   "R10"
+  ],
+  "feature::InlineDepthTest/keyOrderAndEscaping": [
+   "R6",
+   "R8"
+  ],
+  "feature::InlineDepthTest/deepNestingAndEmptyContainers": [
+   "R5",
+   "R7"
+  ],
+  "feature::InlineDepthTest/longInlineArrayIsNotWrapped": [
+   "R7",
+   "R9"
+  ],
+  "feature::InlineDepthTest/scalarsMatchRegularWriter": [
+   "R8"
+  ],
+  "feature::InlineDepthTest/specialFloatsInline": [
+   "R8"
+  ],
+  "feature::InlineDepthTest/dropNullPlaceholdersInline": [
+   "R8",
+   "R9"
+  ],
+  "feature::InlineDepthTest/commentNoneArraysWithContainerElements": [
+   "R10"
+  ],
+  "feature::InlineDepthTest/commentAllNonInlineArraysMultiline": [
+   "R4",
+   "R10"
+  ],
+  "feature::InlineDepthTest/statementCommentExample": [
+   "R11",
+   "R12"
+  ],
+  "feature::InlineDepthTest/deepDescendantCommentBlocksAncestors": [
+   "R11"
+  ],
+  "feature::InlineDepthTest/commentBeforeArrayElement": [
+   "R11",
+   "R9"
+  ],
+  "feature::InlineDepthTest/rootCommentAfter": [
+   "R11",
+   "R12"
+  ],
+  "feature::InlineDepthTest/writerReuseRestartsDepth": [
+   "R13"
+  ],
+  "feature::InlineDepthTest/largeDepthAndScalarRoots": [
+   "R4",
+   "R1"
+  ]
+ },
+ "rules": [
+  {
+   "id": "R1",
+   "text": "setDefaults() stores settings[\"inlineDepth\"] = -1. When inlineDepth is negative, null or absent, output is byte-for-byte identical to the existing writer, for every value and every combination of the other settings."
+  },
+  {
+   "id": "R2",
+   "text": "If inlineDepth is present, not null, and isInt() is false (strings, booleans, arrays, objects, non-integral reals like 1.5, integers outside int range): newStreamWriter() throws an exception derived from Json::Exception (Json::RuntimeError), so writeString with that builder throws too; validate(nullptr) returns false; validate(&invalid) returns false and sets invalid[\"inlineDepth\"] to the offending value. With a valid inlineDepth and only known keys, validate() returns true. Reporting of unknown keys is unchanged."
+  },
+  {
+   "id": "R3",
+   "text": "When \"indentation\" is the empty string, inlineDepth has no effect: output is byte-identical to the feature being disabled, even for d >= 0."
+  },
+  {
+   "id": "R4",
+   "text": "The root value is at depth 0; each member value of an object and each element of an array is one deeper than its container. With d >= 0 and non-empty indentation, every array or object at depth >= d is written inline unless R11 prevents it. Scalars are never affected, except that scalars inside an inline container are written as part of it."
+  },
+  {
+   "id": "R5",
+   "text": "A non-empty inline array is written as \"[ \", then its elements' inline text joined with \", \", then \" ]\". Elements appear in index order 0..size()-1."
+  },
+  {
+   "id": "R6",
+   "text": "A non-empty inline object is written as \"{ \", then its members joined with \", \", then \" }\". Each member is the quoted key, then the colon symbol, then the member value's inline text. Members appear in ascending byte order of their keys (getMemberNames() order). Keys are quoted and escaped exactly as the regular writer does it, including emitUTF8. The colon symbol is \" : \", or \": \" when enableYAMLCompatibility is true."
+  },
+  {
+   "id": "R7",
+   "text": "Empty arrays and objects are always written as [] and {}. Everything inside an inline container is inline, whatever its depth, size or text length: no newlines, no indentation, no line-length wrapping."
+  },
+  {
+   "id": "R8",
+   "text": "Scalars inside inline containers are written exactly as the regular writer writes them: integers and booleans as usual; strings with the usual escaping and emitUTF8; reals using precision, precisionType and useSpecialFloats; null as null, or as the empty string when dropNullPlaceholders is true (for example [null, 1] becomes [ , 1 ])."
+  },
+  {
+   "id": "R9",
+   "text": "An inline container is placed where a scalar would be. As an object member value, it follows the key and colon symbol directly on the same line, with no line break before the opening bracket or brace. As an element of a multi-line array, it sits on its own line with the normal element indentation. When the root is inline, the whole output is exactly the inline text. Separating commas are written as usual, and no trailing newline is added."
+  },
+  {
+   "id": "R10",
+   "text": "Containers that are not written inline keep the existing layout exactly. A non-inline container that is a member value starts on the next line after \"key\" : (including the trailing space). With commentStyle \"All\", every non-empty array is multi-line. With commentStyle \"None\", an array with any non-empty array or object element is multi-line even if that element is written inline; other arrays follow the existing single-line and width rules."
+  },
+  {
+   "id": "R11",
+   "text": "With commentStyle \"All\", a container is not inlined if it or any descendant at any depth has a comment in any placement (commentBefore, commentAfterOnSameLine or commentAfter). Such a container uses the normal layout and its comments are written as today. Each of its children is then checked on its own, at the child's depth."
+  },
+  {
+   "id": "R12",
+   "text": "With commentStyle \"None\", comments never prevent inlining, and they are not written, as today."
+  },
+  {
+   "id": "R13",
+   "text": "A StreamWriter from the builder can be used for several write() calls. Depth counting starts at 0 on every call, so the same input always produces the same output."
+  }
+ ],
+ "history": [],
+ "attempts": 1,
+ "wall_seconds": 4381
+}

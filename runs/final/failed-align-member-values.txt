@@ -1,0 +1,10 @@
+Traceback (most recent call last):
+  File "/mnt/c/Users/Aadityaa/iqoo/innodata-factory/factory/pipeline.py", line 165, in attempt
+    return self.build(p)
+           ^^^^^^^^^^^^^
+  File "/mnt/c/Users/Aadityaa/iqoo/innodata-factory/factory/pipeline.py", line 104, in build
+    m, res, pkg = self.mutation_gate(task, res, pkg)
+                  ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/mnt/c/Users/Aadityaa/iqoo/innodata-factory/factory/pipeline.py", line 70, in mutation_gate
+    raise RuntimeError(f"mutation score {m['score']} still below "
+RuntimeError: mutation score 0.333 still below 0.8 after strengthening the tests

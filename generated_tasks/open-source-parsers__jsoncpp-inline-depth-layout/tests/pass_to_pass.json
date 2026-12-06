@@ -1,0 +1,23 @@
+[
+ "jsoncpp_test::BuilderTest/settings",
+ "jsoncpp_test::IteratorTest/constness",
+ "jsoncpp_test::StreamWriterTest/dropNullPlaceholders",
+ "jsoncpp_test::StreamWriterTest/enableYAMLCompatibility",
+ "jsoncpp_test::StreamWriterTest/escapeControlCharacters",
+ "jsoncpp_test::StreamWriterTest/indentation",
+ "jsoncpp_test::StreamWriterTest/multiLineArray",
+ "jsoncpp_test::StreamWriterTest/unicode",
+ "jsoncpp_test::StreamWriterTest/writeArrays",
+ "jsoncpp_test::StreamWriterTest/writeNestedObjects",
+ "jsoncpp_test::StreamWriterTest/writeNumericValue",
+ "jsoncpp_test::StreamWriterTest/writeZeroes",
+ "jsoncpp_test::ValueTest/CommentBefore",
+ "jsoncpp_test::ValueTest/WideString",
+ "jsoncpp_test::ValueTest/precision",
+ "jsoncpp_test::ValueTest/specialFloats",
+ "jsoncpp_test::ValueTest/zeroes",
+ "feature::InlineDepthTest/disabledValuesKeepExistingLayout",
+ "feature::InlineDepthTest/validateRejectsInvalidValues",
+ "feature::InlineDepthTest/emptyIndentationIgnoresSetting",
+ "feature::InlineDepthTest/largeDepthAndScalarRoots"
+]

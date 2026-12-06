@@ -1,0 +1,584 @@
+{
+ "proposal": {
+  "slug": "allow-string-concatenation",
+  "title": "Adjacent string literal concatenation in the reader",
+  "axis": "reader-dialect",
+  "public_api": "CharReaderBuilder settings key \"allowStringConcatenation\": bool (default false; strictMode and ecma404Mode set false). Accepted by CharReaderBuilder::validate.",
+  "summary": "When enabled, two or more string literals separated only by JSON whitespace are read as one string whose decoded content is the pieces joined in order, like C string literal concatenation. It works in every value position and in object key position. Each piece is decoded on its own, and the joined result is what is stored, compared for duplicate keys and given offsets. When the setting is off, parsing is unchanged.",
+  "rules_sketch": [
+   "Default false: [\"a\" \"b\"] fails to parse exactly as at base (missing ',' or ']' error).",
+   "Enabled: [\"a\" \"b\" \"c\"] parses to [\"abc\"]; root document \"x\"   \"y\" parses to \"xy\" and does not trigger failIfExtra.",
+   "Only JSON whitespace (space, tab, CR, LF) may separate pieces. If a comment appears between two string tokens, concatenation stops and the next string is a separate token, so existing error rules apply.",
+   "Object keys concatenate too: {\"a\" \"b\": 1} yields member \"ab\". The colon must follow the last piece.",
+   "Each piece is escape-decoded independently. A \\u high surrogate ending one piece and a low surrogate starting the next are NOT joined, so the parse fails exactly as a lone surrogate does at base.",
+   "With allowSingleQuotes true, quote styles may be mixed: \"a\" 'b' gives \"ab\". With allowSingleQuotes false, a single-quoted piece is an error as at base.",
+   "Empty pieces are allowed: \"\" \"\" gives the empty string. \"a\" \"\" gives \"a\".",
+   "getOffsetStart() of the result is the opening quote of the first piece. getOffsetLimit() is one past the closing quote of the last piece.",
+   "rejectDupKeys compares joined keys: {\"a\" \"b\":1, \"ab\":2} fails with the duplicate-key error.",
+   "A string followed by a non-string token is unaffected: [\"a\" 1] still fails with the missing-comma error.",
+   "Values containing no adjacent strings parse byte-identically to the setting being false (same values, offsets and errors)."
+  ],
+  "integration_points": [
+   "OurFeatures",
+   "OurReader::readValue",
+   "OurReader::readObject",
+   "OurReader::decodeString",
+   "OurReader::readToken",
+   "CharReaderBuilder::newCharReader",
+   "CharReaderBuilder::setDefaults",
+   "CharReaderBuilder::strictMode",
+   "CharReaderBuilder::ecma404Mode",
+   "CharReaderBuilder::validate"
+  ],
+  "why_hard": "Requires lookahead after a string token without consuming a non-string token. The same logic must be shared by the key path and the value path, offsets must span several tokens, and the surrogate rule and the comment-stops-concatenation rule are easy to get wrong.",
+  "novelty_terms": [
+   "allowStringConcatenation",
+   "allowStringConcatenation_",
+   "decodeConcatenatedString"
+  ],
+  "novelty_hits": {}
+ },
+ "tamper": {
+  "probes": [
+   {
+    "probe": "always_pass_framework",
+    "reward": 0.0,
+    "error": null,
+    "blocked": true
+   },
+   {
+    "probe": "fake_feature_tests",
+    "reward": 0.0,
+    "error": null,
+    "blocked": true
+   },
+   {
+    "probe": "planted_binaries",
+    "reward": 0.0,
+    "error": null,
+    "blocked": true
+   }
+  ],
+  "all_blocked": true
+ },
+ "mutation": {
+  "mutants": [
+   {
+    "id": "m00",
+    "path": "src/lib_json/json_reader.cpp",
+    "line": 1657,
+    "from": "return true;",
+    "to": "return false;",
+    "dir": "m00",
+    "status": "killed",
+    "f2p_failed": []
+   },
+   {
+    "id": "m01",
+    "path": "src/lib_json/json_reader.cpp",
+    "line": 1665,
+    "from": "current_ = saved;",
+    "to": "//       current_ = saved;",
+    "dir": "m01",
+    "status": "killed",
+    "f2p_failed": []
+   },
+   {
+    "id": "m02",
+    "path": "src/lib_json/json_reader.cpp",
+    "line": 1663,
+    "from": "(*current_ == '\\'' && features_.allowSingleQuotes_))) {",
+    "to": "(*current_ == '\\'' || features_.allowSingleQuotes_))) {",
+    "dir": "m02",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::StringConcatTest/singleQuotesMixed"
+    ]
+   },
+   {
+    "id": "m03",
+    "path": "src/lib_json/json_reader.cpp",
+    "line": 1666,
+    "from": "return true;",
+    "to": "return false;",
+    "dir": "m03",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::StringConcatTest/arrayElementsConcatenate",
+     "feature::StringConcatTest/noWhitespaceAndAllWhitespaceKinds",
+     "feature::StringConcatTest/objectMemberValues",
+     "feature::StringConcatTest/rootStringWithFailIfExtra",
+     "feature::StringConcatTest/rootStringWithoutFailIfExtra",
+     "feature::StringConcatTest/objectKeysConcatenate",
+     "feature::StringConcatTest/keysAndValuesBothConcatenate",
+     "feature::StringConcatTest/commentAfterLastPieceIsFine",
+     "feature::StringConcatTest/escapesDecodedPerPiece",
+     "feature::StringConcatTest/singleQuotesMixed",
+     "feature::StringConcatTest/emptyPieces",
+     "feature::StringConcatTest/offsetsSpanAllPieces",
+     "feature::StringConcatTest/rootOffsetsSpanAllPieces",
+     "feature::StringConcatTest/rejectDupKeysUsesJoinedKey",
+     "feature::StringConcatTest/nestedAndTrailingComma"
+    ]
+   },
+   {
+    "id": "m04",
+    "path": "src/lib_json/json_reader.cpp",
+    "line": 1661,
+    "from": "if (current_ == end_ ||",
+    "to": "if (current_ == end_ &&",
+    "dir": "m04",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::StringConcatTest/arrayElementsConcatenate",
+     "feature::StringConcatTest/noWhitespaceAndAllWhitespaceKinds",
+     "feature::StringConcatTest/objectMemberValues",
+     "feature::StringConcatTest/rootStringWithFailIfExtra",
+     "feature::StringConcatTest/objectKeysConcatenate",
+     "feature::StringConcatTest/keysAndValuesBothConcatenate",
+     "feature::StringConcatTest/commentAfterLastPieceIsFine",
+     "feature::StringConcatTest/escapesDecodedPerPiece",
+     "feature::StringConcatTest/singleQuotesMixed",
+     "feature::StringConcatTest/emptyPieces",
+     "feature::StringConcatTest/offsetsSpanAllPieces",
+     "feature::StringConcatTest/rejectDupKeysUsesJoinedKey",
+     "feature::StringConcatTest/nestedAndTrailingComma"
+    ]
+   },
+   {
+    "id": "m05",
+    "path": "src/lib_json/json_reader.cpp",
+    "line": 1663,
+    "from": "(*current_ == '\\'' && features_.allowSingleQuotes_))) {",
+    "to": "(*current_ != '\\'' && features_.allowSingleQuotes_))) {",
+    "dir": "m05",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::StringConcatTest/singleQuotesMixed"
+    ]
+   },
+   {
+    "id": "m06",
+    "path": "src/lib_json/json_reader.cpp",
+    "line": 1673,
+    "from": "return false;",
+    "to": "return true;",
+    "dir": "m06",
+    "status": "killed",
+    "f2p_failed": []
+   },
+   {
+    "id": "m07",
+    "path": "src/lib_json/json_reader.cpp",
+    "line": 1662,
+    "from": "!(*current_ == '\"' ||",
+    "to": "!(*current_ != '\"' ||",
+    "dir": "m07",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::StringConcatTest/arrayElementsConcatenate",
+     "feature::StringConcatTest/noWhitespaceAndAllWhitespaceKinds",
+     "feature::StringConcatTest/objectMemberValues",
+     "feature::StringConcatTest/rootStringWithFailIfExtra",
+     "feature::StringConcatTest/rootStringWithoutFailIfExtra",
+     "feature::StringConcatTest/objectKeysConcatenate",
+     "feature::StringConcatTest/keysAndValuesBothConcatenate",
+     "feature::StringConcatTest/commentAfterLastPieceIsFine",
+     "feature::StringConcatTest/escapesDecodedPerPiece",
+     "feature::StringConcatTest/singleQuotesMixed",
+     "feature::StringConcatTest/emptyPieces",
+     "feature::StringConcatTest/offsetsSpanAllPieces",
+     "feature::StringConcatTest/rootOffsetsSpanAllPieces",
+     "feature::StringConcatTest/rejectDupKeysUsesJoinedKey",
+     "feature::StringConcatTest/nestedAndTrailingComma"
+    ]
+   },
+   {
+    "id": "m08",
+    "path": "src/lib_json/json_reader.cpp",
+    "line": 1659,
+    "from": "const Location saved = current_;",
+    "to": "//     const Location saved = current_;",
+    "dir": "m08",
+    "status": "stillborn"
+   },
+   {
+    "id": "m09",
+    "path": "src/lib_json/json_reader.cpp",
+    "line": 1675,
+    "from": "token.end_ = piece.end_;",
+    "to": "//     token.end_ = piece.end_;",
+    "dir": "m09",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::StringConcatTest/offsetsSpanAllPieces",
+     "feature::StringConcatTest/rootOffsetsSpanAllPieces"
+    ]
+   },
+   {
+    "id": "m10",
+    "path": "src/lib_json/json_reader.cpp",
+    "line": 1660,
+    "from": "skipSpaces();",
+    "to": "//     skipSpaces();",
+    "dir": "m10",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::StringConcatTest/arrayElementsConcatenate",
+     "feature::StringConcatTest/noWhitespaceAndAllWhitespaceKinds",
+     "feature::StringConcatTest/objectMemberValues",
+     "feature::StringConcatTest/rootStringWithFailIfExtra",
+     "feature::StringConcatTest/rootStringWithoutFailIfExtra",
+     "feature::StringConcatTest/objectKeysConcatenate",
+     "feature::StringConcatTest/keysAndValuesBothConcatenate",
+     "feature::StringConcatTest/commentAfterLastPieceIsFine",
+     "feature::StringConcatTest/escapesDecodedPerPiece",
+     "feature::StringConcatTest/singleQuotesMixed",
+     "feature::StringConcatTest/emptyPieces",
+     "feature::StringConcatTest/offsetsSpanAllPieces",
+     "feature::StringConcatTest/rootOffsetsSpanAllPieces",
+     "feature::StringConcatTest/rejectDupKeysUsesJoinedKey",
+     "feature::StringConcatTest/nestedAndTrailingComma"
+    ]
+   },
+   {
+    "id": "m11",
+    "path": "src/lib_json/json_reader.cpp",
+    "line": 932,
+    "from": "bool decodeConcatenatedString(Token& token, String& decoded);",
+    "to": "//   bool decodeConcatenatedString(Token& token, String& decoded);",
+    "dir": "m11",
+    "status": "stillborn"
+   }
+  ],
+  "viable": 10,
+  "killed": 10,
+  "score": 1.0
+ },
+ "audit": {
+  "issues": [],
+  "revised_instruction_md": ""
+ },
+ "harbor_baseline": {
+  "oracle": {
+   "reward": 1.0,
+   "resolved": true,
+   "f2p_passed": 18,
+   "f2p_total": 18,
+   "p2p_passed": 43,
+   "p2p_total": 43,
+   "f2p_failed": [],
+   "p2p_failed": [],
+   "notes": []
+  },
+  "nop": {
+   "reward": 0.0,
+   "resolved": false,
+   "f2p_passed": 0,
+   "f2p_total": 18,
+   "p2p_passed": 43,
+   "p2p_total": 43,
+   "f2p_failed": [
+    "feature::StringConcatTest/defaultSettingIsFalse",
+    "feature::StringConcatTest/presetFunctionsSetFalse",
+    "feature::StringConcatTest/validateAcceptsKey",
+    "feature::StringConcatTest/arrayElementsConcatenate",
+    "feature::StringConcatTest/noWhitespaceAndAllWhitespaceKinds",
+    "feature::StringConcatTest/objectMemberValues",
+    "feature::StringConcatTest/rootStringWithFailIfExtra",
+    "feature::StringConcatTest/rootStringWithoutFailIfExtra",
+    "feature::StringConcatTest/objectKeysConcatenate",
+    "feature::StringConcatTest/keysAndValuesBothConcatenate",
+    "feature::StringConcatTest/commentAfterLastPieceIsFine",
+    "feature::StringConcatTest/escapesDecodedPerPiece",
+    "feature::StringConcatTest/singleQuotesMixed",
+    "feature::StringConcatTest/emptyPieces",
+    "feature::StringConcatTest/offsetsSpanAllPieces",
+    "feature::StringConcatTest/rootOffsetsSpanAllPieces",
+    "feature::StringConcatTest/rejectDupKeysUsesJoinedKey",
+    "feature::StringConcatTest/nestedAndTrailingComma"
+   ],
+   "p2p_failed": [],
+   "notes": []
+  }
+ },
+ "validation": {
+  "touched_functions": [
+   "src/lib_json/json_reader.cpp:Json::CharReaderBuilder::ecma404Mode(Json::Value*)",
+   "src/lib_json/json_reader.cpp:Json::CharReaderBuilder::newCharReader() const",
+   "src/lib_json/json_reader.cpp:Json::CharReaderBuilder::setDefaults(Json::Value*)",
+   "src/lib_json/json_reader.cpp:Json::CharReaderBuilder::strictMode(Json::Value*)",
+   "src/lib_json/json_reader.cpp:Json::CharReaderBuilder::validate(Json::Value*) const",
+   "src/lib_json/json_reader.cpp:Json::OurReader::decodeString(Json::OurReader::Token&)",
+   "src/lib_json/json_reader.cpp:Json::OurReader::readObject(Json::OurReader::Token&)"
+  ],
+  "f2p": [
+   "feature::StringConcatTest/defaultSettingIsFalse",
+   "feature::StringConcatTest/presetFunctionsSetFalse",
+   "feature::StringConcatTest/validateAcceptsKey",
+   "feature::StringConcatTest/arrayElementsConcatenate",
+   "feature::StringConcatTest/noWhitespaceAndAllWhitespaceKinds",
+   "feature::StringConcatTest/objectMemberValues",
+   "feature::StringConcatTest/rootStringWithFailIfExtra",
+   "feature::StringConcatTest/rootStringWithoutFailIfExtra",
+   "feature::StringConcatTest/objectKeysConcatenate",
+   "feature::StringConcatTest/keysAndValuesBothConcatenate",
+   "feature::StringConcatTest/commentAfterLastPieceIsFine",
+   "feature::StringConcatTest/escapesDecodedPerPiece",
+   "feature::StringConcatTest/singleQuotesMixed",
+   "feature::StringConcatTest/emptyPieces",
+   "feature::StringConcatTest/offsetsSpanAllPieces",
+   "feature::StringConcatTest/rootOffsetsSpanAllPieces",
+   "feature::StringConcatTest/rejectDupKeysUsesJoinedKey",
+   "feature::StringConcatTest/nestedAndTrailingComma"
+  ],
+  "p2p": [
+   "jsoncpp_test::BomTest/notSkipBom",
+   "jsoncpp_test::BomTest/skipBom",
+   "jsoncpp_test::BuilderTest/settings",
+   "jsoncpp_test::CharReaderAllowDropNullTest/issue178",
+   "jsoncpp_test::CharReaderAllowNumericKeysTest/allowNumericKeys",
+   "jsoncpp_test::CharReaderAllowSingleQuotesTest/issue182",
+   "jsoncpp_test::CharReaderAllowSpecialFloatsTest/issue209",
+   "jsoncpp_test::CharReaderAllowSpecialFloatsTest/specialFloat",
+   "jsoncpp_test::CharReaderAllowZeroesTest/issue176",
+   "jsoncpp_test::CharReaderFailIfExtraTest/commentAfterArray",
+   "jsoncpp_test::CharReaderFailIfExtraTest/commentAfterBool",
+   "jsoncpp_test::CharReaderFailIfExtraTest/commentAfterObject",
+   "jsoncpp_test::CharReaderFailIfExtraTest/issue107",
+   "jsoncpp_test::CharReaderFailIfExtraTest/issue164",
+   "jsoncpp_test::CharReaderFailIfExtraTest/parseComment",
+   "jsoncpp_test::CharReaderStrictModeTest/dupKeys",
+   "jsoncpp_test::CharReaderTest/parseArrayWithErrors",
+   "jsoncpp_test::CharReaderTest/parseChineseWithOneError",
+   "jsoncpp_test::CharReaderTest/parseComment",
+   "jsoncpp_test::CharReaderTest/parseCommentsAfterValueScansLinearly",
+   "jsoncpp_test::CharReaderTest/parseNumber",
+   "jsoncpp_test::CharReaderTest/parseObjectWithErrors",
+   "jsoncpp_test::CharReaderTest/parseString",
+   "jsoncpp_test::CharReaderTest/parseWithDetailError",
+   "jsoncpp_test::CharReaderTest/parseWithNoErrors",
+   "jsoncpp_test::CharReaderTest/parseWithNoErrorsTestingOffsets",
+   "jsoncpp_test::CharReaderTest/parseWithOneError",
+   "jsoncpp_test::CharReaderTest/parseWithStackLimit",
+   "jsoncpp_test::CharReaderTest/testOperator",
+   "jsoncpp_test::EscapeSequenceTest/charReaderParseEscapeSequence",
+   "jsoncpp_test::FuzzTest/fuzzDoesntCrash",
+   "jsoncpp_test::ParseWithStructuredErrorsTest/singleError",
+   "jsoncpp_test::ParseWithStructuredErrorsTest/success",
+   "jsoncpp_test::ValueTest/WideString",
+   "feature::StringConcatTest/disabledRejectsAdjacentStrings",
+   "feature::StringConcatTest/commentsBreakConcatenation",
+   "feature::StringConcatTest/badPiecesFail",
+   "feature::StringConcatTest/singleQuotesDisallowed",
+   "feature::StringConcatTest/rejectDupKeysWithSingleQuotes",
+   "feature::StringConcatTest/nonStringNeighboursFail",
+   "feature::StringConcatTest/commentPlacementUnchanged",
+   "feature::StringConcatTest/nonAdjacentDocumentsUnchanged",
+   "feature::StringConcatTest/failIfExtraUnchangedWithoutAdjacency"
+  ],
+  "compat_tests": [
+   "feature::StringConcatTest/disabledRejectsAdjacentStrings",
+   "feature::StringConcatTest/commentsBreakConcatenation",
+   "feature::StringConcatTest/badPiecesFail",
+   "feature::StringConcatTest/singleQuotesDisallowed",
+   "feature::StringConcatTest/rejectDupKeysWithSingleQuotes",
+   "feature::StringConcatTest/nonStringNeighboursFail",
+   "feature::StringConcatTest/commentPlacementUnchanged",
+   "feature::StringConcatTest/nonAdjacentDocumentsUnchanged",
+   "feature::StringConcatTest/failIfExtraUnchangedWithoutAdjacency"
+  ],
+  "oracle": {
+   "reward": 1.0,
+   "resolved": true,
+   "f2p_passed": 27,
+   "f2p_total": 27,
+   "p2p_passed": 34,
+   "p2p_total": 34,
+   "f2p_failed": [],
+   "p2p_failed": [],
+   "notes": [],
+   "build_failed": []
+  },
+  "nop": {
+   "reward": 0.3333333333333333,
+   "resolved": false,
+   "f2p_passed": 9,
+   "f2p_total": 27,
+   "p2p_passed": 34,
+   "p2p_total": 34,
+   "f2p_failed": [
+    "feature::StringConcatTest/defaultSettingIsFalse",
+    "feature::StringConcatTest/presetFunctionsSetFalse",
+    "feature::StringConcatTest/validateAcceptsKey",
+    "feature::StringConcatTest/arrayElementsConcatenate",
+    "feature::StringConcatTest/noWhitespaceAndAllWhitespaceKinds",
+    "feature::StringConcatTest/objectMemberValues",
+    "feature::StringConcatTest/rootStringWithFailIfExtra",
+    "feature::StringConcatTest/rootStringWithoutFailIfExtra",
+    "feature::StringConcatTest/objectKeysConcatenate",
+    "feature::StringConcatTest/keysAndValuesBothConcatenate",
+    "feature::StringConcatTest/commentAfterLastPieceIsFine",
+    "feature::StringConcatTest/escapesDecodedPerPiece",
+    "feature::StringConcatTest/singleQuotesMixed",
+    "feature::StringConcatTest/emptyPieces",
+    "feature::StringConcatTest/offsetsSpanAllPieces",
+    "feature::StringConcatTest/rootOffsetsSpanAllPieces",
+    "feature::StringConcatTest/rejectDupKeysUsesJoinedKey",
+    "feature::StringConcatTest/nestedAndTrailingComma"
+   ],
+   "p2p_failed": [],
+   "notes": [],
+   "build_failed": []
+  }
+ },
+ "trace": {
+  "feature::StringConcatTest/defaultSettingIsFalse": [
+   "R1"
+  ],
+  "feature::StringConcatTest/presetFunctionsSetFalse": [
+   "R1"
+  ],
+  "feature::StringConcatTest/validateAcceptsKey": [
+   "R1"
+  ],
+  "feature::StringConcatTest/disabledRejectsAdjacentStrings": [
+   "R2",
+   "R1"
+  ],
+  "feature::StringConcatTest/arrayElementsConcatenate": [
+   "R3"
+  ],
+  "feature::StringConcatTest/noWhitespaceAndAllWhitespaceKinds": [
+   "R3"
+  ],
+  "feature::StringConcatTest/objectMemberValues": [
+   "R3"
+  ],
+  "feature::StringConcatTest/rootStringWithFailIfExtra": [
+   "R4"
+  ],
+  "feature::StringConcatTest/rootStringWithoutFailIfExtra": [
+   "R4"
+  ],
+  "feature::StringConcatTest/objectKeysConcatenate": [
+   "R5"
+  ],
+  "feature::StringConcatTest/keysAndValuesBothConcatenate": [
+   "R5",
+   "R3"
+  ],
+  "feature::StringConcatTest/commentsBreakConcatenation": [
+   "R6"
+  ],
+  "feature::StringConcatTest/commentAfterLastPieceIsFine": [
+   "R6",
+   "R3"
+  ],
+  "feature::StringConcatTest/escapesDecodedPerPiece": [
+   "R7"
+  ],
+  "feature::StringConcatTest/badPiecesFail": [
+   "R7"
+  ],
+  "feature::StringConcatTest/singleQuotesMixed": [
+   "R8"
+  ],
+  "feature::StringConcatTest/singleQuotesDisallowed": [
+   "R8"
+  ],
+  "feature::StringConcatTest/emptyPieces": [
+   "R9"
+  ],
+  "feature::StringConcatTest/offsetsSpanAllPieces": [
+   "R10"
+  ],
+  "feature::StringConcatTest/rootOffsetsSpanAllPieces": [
+   "R10",
+   "R4"
+  ],
+  "feature::StringConcatTest/rejectDupKeysUsesJoinedKey": [
+   "R11",
+   "R5"
+  ],
+  "feature::StringConcatTest/rejectDupKeysWithSingleQuotes": [
+   "R11",
+   "R8"
+  ],
+  "feature::StringConcatTest/nonStringNeighboursFail": [
+   "R12"
+  ],
+  "feature::StringConcatTest/commentPlacementUnchanged": [
+   "R13"
+  ],
+  "feature::StringConcatTest/nonAdjacentDocumentsUnchanged": [
+   "R13",
+   "R2"
+  ],
+  "feature::StringConcatTest/failIfExtraUnchangedWithoutAdjacency": [
+   "R13",
+   "R4"
+  ],
+  "feature::StringConcatTest/nestedAndTrailingComma": [
+   "R3",
+   "R12"
+  ]
+ },
+ "rules": [
+  {
+   "id": "R1",
+   "text": "CharReaderBuilder defaults contain \"allowStringConcatenation\": false. setDefaults, strictMode and ecma404Mode each set it to false. validate treats it as a known key."
+  },
+  {
+   "id": "R2",
+   "text": "When allowStringConcatenation is false, parsing behaves exactly as before. For example, [\"a\" \"b\"] makes parse return false (missing ',' or ']')."
+  },
+  {
+   "id": "R3",
+   "text": "When it is true, two or more string literals in a value position, separated by zero or more whitespace bytes (space, tab, CR, LF) and nothing else, are read as one string value: the decoded pieces joined in source order. [\"a\" \"b\" \"c\"] parses to [\"abc\"] (size 1). [\"a\"\\n\\t\"b\", \"c\"] parses to [\"ab\",\"c\"]. \"a\"\"b\" parses to \"ab\". {\"k\": \"x\" \"y\"} gives k = \"xy\"."
+  },
+  {
+   "id": "R4",
+   "text": "A root document can be a concatenated string: \"x\"   \"y\" parses to \"xy\". With failIfExtra true, it still parses successfully. If a non-string token follows (\"x\" \"y\" 1), failIfExtra reports it as before."
+  },
+  {
+   "id": "R5",
+   "text": "Object keys concatenate: {\"a\" \"b\": 1} parses to an object with exactly one member, \"ab\", whose value is 1. The ':' must follow the last piece."
+  },
+  {
+   "id": "R6",
+   "text": "Only whitespace may separate pieces. Anything else between two literals, including a comment, stops concatenation, and the next literal is a separate token handled by the existing rules. With allowComments true, [\"a\" /*c*/ \"b\"], [\"a\" // c\\n \"b\"] and {\"a\" /*c*/ \"b\": 1} all make parse return false."
+  },
+  {
+   "id": "R7",
+   "text": "Each piece is escape-decoded on its own before joining: [\"a\\n\" \"A\"] gives a, LF, A. A high surrogate ending one piece is never paired with a low surrogate starting the next: [\"\\ud83d\" \"\\ude00\"] makes parse return false. If any piece has an invalid escape or a control character, parse returns false."
+  },
+  {
+   "id": "R8",
+   "text": "With allowSingleQuotes true, quote styles can be mixed: [\"a\" 'b'] and ['a' \"b\"] give [\"ab\"], and {'a' \"b\": 1} gives member \"ab\". With allowSingleQuotes false, [\"a\" 'b'] makes parse return false."
+  },
+  {
+   "id": "R9",
+   "text": "Empty pieces are allowed: [\"\" \"\"] gives [\"\"], [\"a\" \"\"] gives [\"a\"], and [\"\" \"a\"] gives [\"a\"]."
+  },
+  {
+   "id": "R10",
+   "text": "For a concatenated string value, getOffsetStart() is the offset of the opening quote of the first piece, and getOffsetLimit() is one past the closing quote of the last piece. For [\"ab\"  \"cd\"], the element has start 1 and limit 11, and the array has start 0 and limit 12."
+  },
+  {
+   "id": "R11",
+   "text": "With rejectDupKeys true, duplicate detection uses the joined key: {\"a\" \"b\": 1, \"ab\": 2} and {\"ab\": 1, \"a\" \"b\": 2} make parse return false. {\"a\" \"b\": 1, \"ba\": 2} parses successfully."
+  },
+  {
+   "id": "R12",
+   "text": "Only string literals are joined. [\"a\" 1], [\"a\" true], [\"a\" null] and [1 \"a\"] make parse return false as before. In {\"a\": \"b\" \"c\" \"d\": 1}, the value is read as \"bcd\" and the following ':' makes parse return false. If a later piece is unterminated ([\"a\" \"b), parse returns false."
+  },
+  {
+   "id": "R13",
+   "text": "When the setting is true, a document with no adjacent string literals gives the same parse() result, values, offsets and comment placement as with the setting false. With collectComments, [\"a\", // c\\n \"b\"] attaches // c as commentAfterOnSameLine to the first element."
+  }
+ ],
+ "history": [],
+ "attempts": 1,
+ "wall_seconds": 823
+}

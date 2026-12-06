@@ -1,0 +1,23 @@
+[
+ "feature::InlineDepthTest/defaultsSetMinusOne",
+ "feature::InlineDepthTest/invalidValuesThrow",
+ "feature::InlineDepthTest/validateAcceptsValidValues",
+ "feature::InlineDepthTest/integralRealMeansInt",
+ "feature::InlineDepthTest/statementExamplesDepthOneAndZero",
+ "feature::InlineDepthTest/statementExampleDepthTwo",
+ "feature::InlineDepthTest/yamlColonAndArrayElements",
+ "feature::InlineDepthTest/customIndentationPlacement",
+ "feature::InlineDepthTest/keyOrderAndEscaping",
+ "feature::InlineDepthTest/deepNestingAndEmptyContainers",
+ "feature::InlineDepthTest/longInlineArrayIsNotWrapped",
+ "feature::InlineDepthTest/scalarsMatchRegularWriter",
+ "feature::InlineDepthTest/specialFloatsInline",
+ "feature::InlineDepthTest/dropNullPlaceholdersInline",
+ "feature::InlineDepthTest/commentNoneArraysWithContainerElements",
+ "feature::InlineDepthTest/commentAllNonInlineArraysMultiline",
+ "feature::InlineDepthTest/statementCommentExample",
+ "feature::InlineDepthTest/deepDescendantCommentBlocksAncestors",
+ "feature::InlineDepthTest/commentBeforeArrayElement",
+ "feature::InlineDepthTest/rootCommentAfter",
+ "feature::InlineDepthTest/writerReuseRestartsDepth"
+]

@@ -1,0 +1,594 @@
+{
+ "proposal": {
+  "slug": "max-string-length",
+  "title": "Per-string and per-key length limits",
+  "axis": "reader-limits",
+  "public_api": "CharReaderBuilder settings keys \"maxStringLength\": unsigned int and \"maxKeyLength\": unsigned int (both default 0 = unlimited; strictMode does not change them).",
+  "summary": "Puts an upper bound on the decoded byte length of string values and, separately, of object keys. The first violation in document order stops the parse with a dedicated error whose offsets cover the offending string token. Length is measured after escape decoding, in UTF-8 bytes. Settings that are negative or not integers are rejected when the reader is built.",
+  "rules_sketch": [
+   "Both keys default to 0, which means no limit, so default parsing is byte-identical to base.",
+   "Length is the decoded UTF-8 byte count: \"\u00e9\" counts 2, \"\\n\" counts 1, and a \ud83d\ude00 pair counts 4.",
+   "A string value of length L fails only when L > maxStringLength. L == limit is accepted.",
+   "String value violation message: \"String exceeds maxStringLength (N)\", with N the configured limit. Offsets run from the opening quote to one past the closing quote.",
+   "Object keys are checked only against maxKeyLength, with the message \"Key exceeds maxKeyLength (N)\". maxStringLength never applies to keys, and maxKeyLength never applies to values.",
+   "With allowNumericKeys, a numeric key is checked by the length of its resulting key string.",
+   "Single-quoted strings (allowSingleQuotes) are measured the same way.",
+   "A root-level string value is checked.",
+   "The first violation in document order is reported and parsing stops (parse returns false). A key violation is reported before its member value is read.",
+   "A negative or non-integral value for either key makes validate() report that key in its invalid output and makes newCharReader() throw (Json::RuntimeError when exceptions are enabled).",
+   "Reusing one CharReader for several parses applies the limits to each parse independently."
+  ],
+  "integration_points": [
+   "OurFeatures",
+   "OurReader::decodeString",
+   "OurReader::readObject",
+   "OurReader::readValue",
+   "OurReader::addError",
+   "CharReaderBuilder::newCharReader",
+   "CharReaderBuilder::setDefaults",
+   "CharReaderBuilder::validate"
+  ],
+  "why_hard": "The check has to happen after decoding, so the length is in decoded bytes and not source bytes. Keys and values go through different paths and different limits, the error offsets must come from the token rather than from a Value, and invalid settings need new validation.",
+  "novelty_terms": [
+   "maxStringLength",
+   "maxKeyLength",
+   "maxStringLength_",
+   "String exceeds maxStringLength"
+  ],
+  "novelty_hits": {}
+ },
+ "tamper": {
+  "probes": [
+   {
+    "probe": "always_pass_framework",
+    "reward": 0.0,
+    "error": null,
+    "blocked": true
+   },
+   {
+    "probe": "fake_feature_tests",
+    "reward": 0.0,
+    "error": null,
+    "blocked": true
+   },
+   {
+    "probe": "planted_binaries",
+    "reward": 0.0,
+    "error": null,
+    "blocked": true
+   }
+  ],
+  "all_blocked": true
+ },
+ "mutation": {
+  "mutants": [
+   {
+    "id": "m00",
+    "path": "src/lib_json/json_reader.cpp",
+    "line": 867,
+    "from": "char buffer[64];",
+    "to": "char buffer[65];",
+    "dir": "m00",
+    "status": "survived",
+    "f2p_failed": []
+   },
+   {
+    "id": "m01",
+    "path": "src/lib_json/json_reader.cpp",
+    "line": 1910,
+    "from": "return key == \"maxStringLength\" || key == \"maxKeyLength\";",
+    "to": "return key != \"maxStringLength\" || key == \"maxKeyLength\";",
+    "dir": "m01",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::StringLimitSettingsTest/defaultsAreZero",
+     "feature::StringLimitTest/missingOrNullMeansUnlimited",
+     "feature::StringLimitSettingsTest/negativeKeyLengthInvalid",
+     "feature::StringLimitSettingsTest/fractionalStringLengthInvalid",
+     "feature::StringLimitSettingsTest/validValuesAccepted",
+     "feature::StringLimitSettingsTest/bothInvalidAndMixed",
+     "feature::StringLimitTest/realWholeNumberLimitWorks"
+    ]
+   },
+   {
+    "id": "m02",
+    "path": "src/lib_json/json_reader.cpp",
+    "line": 1667,
+    "from": "decoded_string.length() > features_.maxStringLength_)",
+    "to": "decoded_string.length() >= features_.maxStringLength_)",
+    "dir": "m02",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::StringLimitTest/realWholeNumberLimitWorks",
+     "feature::StringLimitTest/arrayElementExceedsLimit",
+     "feature::StringLimitTest/lengthIsDecodedUtf8Bytes",
+     "feature::StringLimitTest/valueLimitIgnoresKeys",
+     "feature::StringLimitTest/nestedAndRootValues",
+     "feature::StringLimitTest/singleQuotedStringsAndKeys",
+     "feature::StringLimitTest/readerReuseResetsLimitState"
+    ]
+   },
+   {
+    "id": "m03",
+    "path": "src/lib_json/json_reader.cpp",
+    "line": 1666,
+    "from": "if (features_.maxStringLength_ != 0 &&",
+    "to": "if (features_.maxStringLength_ != 1 &&",
+    "dir": "m03",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::StringLimitTest/missingOrNullMeansUnlimited",
+     "feature::StringLimitTest/lengthIsDecodedUtf8Bytes",
+     "feature::StringLimitTest/valueLimitIgnoresKeys",
+     "feature::StringLimitTest/keyLimitIgnoresValues",
+     "feature::StringLimitTest/nestedKeys"
+    ]
+   },
+   {
+    "id": "m04",
+    "path": "src/lib_json/json_reader.cpp",
+    "line": 1470,
+    "from": "if (features_.maxKeyLength_ != 0 &&",
+    "to": "if (features_.maxKeyLength_ != 0 ||",
+    "dir": "m04",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::StringLimitTest/missingOrNullMeansUnlimited",
+     "feature::StringLimitTest/valueLimitIgnoresKeys",
+     "feature::StringLimitTest/keyLimitIgnoresValues",
+     "feature::StringLimitTest/nestedAndRootValues",
+     "feature::StringLimitTest/nestedKeys",
+     "feature::StringLimitTest/singleQuotedStringsAndKeys",
+     "feature::StringLimitTest/numericKeys",
+     "feature::StringLimitTest/firstViolationInDocumentOrder",
+     "feature::StringLimitTest/readerReuseResetsLimitState"
+    ]
+   },
+   {
+    "id": "m05",
+    "path": "src/lib_json/json_reader.cpp",
+    "line": 1470,
+    "from": "if (features_.maxKeyLength_ != 0 &&",
+    "to": "if (features_.maxKeyLength_ != 1 &&",
+    "dir": "m05",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::StringLimitTest/missingOrNullMeansUnlimited",
+     "feature::StringLimitTest/valueLimitIgnoresKeys",
+     "feature::StringLimitTest/nestedAndRootValues"
+    ]
+   },
+   {
+    "id": "m06",
+    "path": "src/lib_json/json_reader.cpp",
+    "line": 1970,
+    "from": "(!isLengthLimitKey(key) || isValidLengthLimit(*si)))",
+    "to": "(!isLengthLimitKey(key) && isValidLengthLimit(*si)))",
+    "dir": "m06",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::StringLimitSettingsTest/defaultsAreZero",
+     "feature::StringLimitTest/missingOrNullMeansUnlimited",
+     "feature::StringLimitSettingsTest/negativeKeyLengthInvalid",
+     "feature::StringLimitSettingsTest/fractionalStringLengthInvalid",
+     "feature::StringLimitSettingsTest/validValuesAccepted",
+     "feature::StringLimitSettingsTest/bothInvalidAndMixed",
+     "feature::StringLimitTest/realWholeNumberLimitWorks"
+    ]
+   },
+   {
+    "id": "m07",
+    "path": "src/lib_json/json_reader.cpp",
+    "line": 1914,
+    "from": "return value.isNull() || value.isUInt();",
+    "to": "return value.isNull() && value.isUInt();",
+    "dir": "m07",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::StringLimitSettingsTest/defaultsAreZero",
+     "feature::StringLimitTest/missingOrNullMeansUnlimited",
+     "feature::StringLimitSettingsTest/negativeKeyLengthInvalid",
+     "feature::StringLimitSettingsTest/fractionalStringLengthInvalid",
+     "feature::StringLimitSettingsTest/validValuesAccepted",
+     "feature::StringLimitSettingsTest/bothInvalidAndMixed",
+     "feature::StringLimitTest/realWholeNumberLimitWorks",
+     "feature::StringLimitTest/arrayElementExceedsLimit",
+     "feature::StringLimitTest/lengthIsDecodedUtf8Bytes",
+     "feature::StringLimitTest/valueLimitIgnoresKeys",
+     "feature::StringLimitTest/keyLimitIgnoresValues",
+     "feature::StringLimitTest/nestedAndRootValues",
+     "feature::StringLimitTest/nestedKeys",
+     "feature::StringLimitTest/singleQuotedStringsAndKeys",
+     "feature::StringLimitTest/numericKeys",
+     "feature::StringLimitTest/firstViolationInDocumentOrder",
+     "feature::StringLimitTest/keyCheckedBeforeColonDupAndValue",
+     "feature::StringLimitTest/readerReuseResetsLimitState"
+    ]
+   },
+   {
+    "id": "m08",
+    "path": "src/lib_json/json_reader.cpp",
+    "line": 1471,
+    "from": "name.length() > features_.maxKeyLength_) {",
+    "to": "name.length() >= features_.maxKeyLength_) {",
+    "dir": "m08",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::StringLimitTest/keyLimitIgnoresValues",
+     "feature::StringLimitTest/nestedKeys",
+     "feature::StringLimitTest/singleQuotedStringsAndKeys",
+     "feature::StringLimitTest/numericKeys",
+     "feature::StringLimitTest/readerReuseResetsLimitState"
+    ]
+   },
+   {
+    "id": "m09",
+    "path": "src/lib_json/json_reader.cpp",
+    "line": 1666,
+    "from": "if (features_.maxStringLength_ != 0 &&",
+    "to": "if (features_.maxStringLength_ != 0 ||",
+    "dir": "m09",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::StringLimitTest/missingOrNullMeansUnlimited",
+     "feature::StringLimitTest/realWholeNumberLimitWorks",
+     "feature::StringLimitTest/arrayElementExceedsLimit",
+     "feature::StringLimitTest/lengthIsDecodedUtf8Bytes",
+     "feature::StringLimitTest/valueLimitIgnoresKeys",
+     "feature::StringLimitTest/keyLimitIgnoresValues",
+     "feature::StringLimitTest/nestedAndRootValues",
+     "feature::StringLimitTest/nestedKeys",
+     "feature::StringLimitTest/singleQuotedStringsAndKeys",
+     "feature::StringLimitTest/readerReuseResetsLimitState"
+    ]
+   },
+   {
+    "id": "m10",
+    "path": "src/lib_json/json_reader.cpp",
+    "line": 1969,
+    "from": "if (valid_keys.count(key) &&",
+    "to": "if (valid_keys.count(key) ||",
+    "dir": "m10",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::StringLimitSettingsTest/negativeKeyLengthInvalid",
+     "feature::StringLimitSettingsTest/fractionalStringLengthInvalid",
+     "feature::StringLimitSettingsTest/bothInvalidAndMixed"
+    ]
+   },
+   {
+    "id": "m11",
+    "path": "src/lib_json/json_reader.cpp",
+    "line": 1910,
+    "from": "return key == \"maxStringLength\" || key == \"maxKeyLength\";",
+    "to": "return key == \"maxStringLength\" && key == \"maxKeyLength\";",
+    "dir": "m11",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::StringLimitSettingsTest/negativeKeyLengthInvalid",
+     "feature::StringLimitSettingsTest/fractionalStringLengthInvalid",
+     "feature::StringLimitSettingsTest/bothInvalidAndMixed"
+    ]
+   }
+  ],
+  "viable": 12,
+  "killed": 11,
+  "score": 0.917
+ },
+ "audit": {
+  "issues": [],
+  "revised_instruction_md": ""
+ },
+ "harbor_baseline": {
+  "oracle": {
+   "reward": 1.0,
+   "resolved": true,
+   "f2p_passed": 18,
+   "f2p_total": 18,
+   "p2p_passed": 39,
+   "p2p_total": 39,
+   "f2p_failed": [],
+   "p2p_failed": [],
+   "notes": []
+  },
+  "nop": {
+   "reward": 0.0,
+   "resolved": false,
+   "f2p_passed": 0,
+   "f2p_total": 18,
+   "p2p_passed": 39,
+   "p2p_total": 39,
+   "f2p_failed": [
+    "feature::StringLimitSettingsTest/defaultsAreZero",
+    "feature::StringLimitTest/missingOrNullMeansUnlimited",
+    "feature::StringLimitSettingsTest/negativeKeyLengthInvalid",
+    "feature::StringLimitSettingsTest/fractionalStringLengthInvalid",
+    "feature::StringLimitSettingsTest/validValuesAccepted",
+    "feature::StringLimitSettingsTest/bothInvalidAndMixed",
+    "feature::StringLimitTest/realWholeNumberLimitWorks",
+    "feature::StringLimitTest/arrayElementExceedsLimit",
+    "feature::StringLimitTest/lengthIsDecodedUtf8Bytes",
+    "feature::StringLimitTest/valueLimitIgnoresKeys",
+    "feature::StringLimitTest/keyLimitIgnoresValues",
+    "feature::StringLimitTest/nestedAndRootValues",
+    "feature::StringLimitTest/nestedKeys",
+    "feature::StringLimitTest/singleQuotedStringsAndKeys",
+    "feature::StringLimitTest/numericKeys",
+    "feature::StringLimitTest/firstViolationInDocumentOrder",
+    "feature::StringLimitTest/keyCheckedBeforeColonDupAndValue",
+    "feature::StringLimitTest/readerReuseResetsLimitState"
+   ],
+   "p2p_failed": [],
+   "notes": []
+  }
+ },
+ "validation": {
+  "touched_functions": [
+   "src/lib_json/json_reader.cpp:Json::CharReaderBuilder::newCharReader() const",
+   "src/lib_json/json_reader.cpp:Json::CharReaderBuilder::setDefaults(Json::Value*)",
+   "src/lib_json/json_reader.cpp:Json::CharReaderBuilder::validate(Json::Value*) const",
+   "src/lib_json/json_reader.cpp:Json::OurReader::decodeString(Json::OurReader::Token&)",
+   "src/lib_json/json_reader.cpp:Json::OurReader::readObject(Json::OurReader::Token&)"
+  ],
+  "f2p": [
+   "feature::StringLimitSettingsTest/defaultsAreZero",
+   "feature::StringLimitTest/missingOrNullMeansUnlimited",
+   "feature::StringLimitSettingsTest/negativeKeyLengthInvalid",
+   "feature::StringLimitSettingsTest/fractionalStringLengthInvalid",
+   "feature::StringLimitSettingsTest/validValuesAccepted",
+   "feature::StringLimitSettingsTest/bothInvalidAndMixed",
+   "feature::StringLimitTest/realWholeNumberLimitWorks",
+   "feature::StringLimitTest/arrayElementExceedsLimit",
+   "feature::StringLimitTest/lengthIsDecodedUtf8Bytes",
+   "feature::StringLimitTest/valueLimitIgnoresKeys",
+   "feature::StringLimitTest/keyLimitIgnoresValues",
+   "feature::StringLimitTest/nestedAndRootValues",
+   "feature::StringLimitTest/nestedKeys",
+   "feature::StringLimitTest/singleQuotedStringsAndKeys",
+   "feature::StringLimitTest/numericKeys",
+   "feature::StringLimitTest/firstViolationInDocumentOrder",
+   "feature::StringLimitTest/keyCheckedBeforeColonDupAndValue",
+   "feature::StringLimitTest/readerReuseResetsLimitState"
+  ],
+  "p2p": [
+   "jsoncpp_test::BomTest/notSkipBom",
+   "jsoncpp_test::BomTest/skipBom",
+   "jsoncpp_test::BuilderTest/settings",
+   "jsoncpp_test::CharReaderAllowDropNullTest/issue178",
+   "jsoncpp_test::CharReaderAllowNumericKeysTest/allowNumericKeys",
+   "jsoncpp_test::CharReaderAllowSingleQuotesTest/issue182",
+   "jsoncpp_test::CharReaderAllowSpecialFloatsTest/issue209",
+   "jsoncpp_test::CharReaderAllowSpecialFloatsTest/specialFloat",
+   "jsoncpp_test::CharReaderAllowZeroesTest/issue176",
+   "jsoncpp_test::CharReaderFailIfExtraTest/commentAfterArray",
+   "jsoncpp_test::CharReaderFailIfExtraTest/commentAfterBool",
+   "jsoncpp_test::CharReaderFailIfExtraTest/commentAfterObject",
+   "jsoncpp_test::CharReaderFailIfExtraTest/issue107",
+   "jsoncpp_test::CharReaderFailIfExtraTest/issue164",
+   "jsoncpp_test::CharReaderFailIfExtraTest/parseComment",
+   "jsoncpp_test::CharReaderStrictModeTest/dupKeys",
+   "jsoncpp_test::CharReaderTest/parseArrayWithErrors",
+   "jsoncpp_test::CharReaderTest/parseChineseWithOneError",
+   "jsoncpp_test::CharReaderTest/parseComment",
+   "jsoncpp_test::CharReaderTest/parseCommentsAfterValueScansLinearly",
+   "jsoncpp_test::CharReaderTest/parseNumber",
+   "jsoncpp_test::CharReaderTest/parseObjectWithErrors",
+   "jsoncpp_test::CharReaderTest/parseString",
+   "jsoncpp_test::CharReaderTest/parseWithDetailError",
+   "jsoncpp_test::CharReaderTest/parseWithNoErrors",
+   "jsoncpp_test::CharReaderTest/parseWithNoErrorsTestingOffsets",
+   "jsoncpp_test::CharReaderTest/parseWithOneError",
+   "jsoncpp_test::CharReaderTest/parseWithStackLimit",
+   "jsoncpp_test::CharReaderTest/testOperator",
+   "jsoncpp_test::EscapeSequenceTest/charReaderParseEscapeSequence",
+   "jsoncpp_test::FuzzTest/fuzzDoesntCrash",
+   "jsoncpp_test::ParseWithStructuredErrorsTest/singleError",
+   "jsoncpp_test::ParseWithStructuredErrorsTest/success",
+   "jsoncpp_test::ValueTest/WideString",
+   "feature::StringLimitSettingsTest/strictAndEcmaModesLeaveKeys",
+   "feature::StringLimitSettingsTest/variousInvalidValues",
+   "feature::StringLimitTest/earlierSyntaxErrorUnchanged",
+   "feature::StringLimitTest/conformingDocumentUnchanged",
+   "feature::StringLimitTest/deprecatedReaderUnaffected"
+  ],
+  "compat_tests": [
+   "feature::StringLimitSettingsTest/strictAndEcmaModesLeaveKeys",
+   "feature::StringLimitSettingsTest/variousInvalidValues",
+   "feature::StringLimitTest/earlierSyntaxErrorUnchanged",
+   "feature::StringLimitTest/conformingDocumentUnchanged",
+   "feature::StringLimitTest/deprecatedReaderUnaffected"
+  ],
+  "oracle": {
+   "reward": 1.0,
+   "resolved": true,
+   "f2p_passed": 23,
+   "f2p_total": 23,
+   "p2p_passed": 34,
+   "p2p_total": 34,
+   "f2p_failed": [],
+   "p2p_failed": [],
+   "notes": [],
+   "build_failed": []
+  },
+  "nop": {
+   "reward": 0.21739130434782608,
+   "resolved": false,
+   "f2p_passed": 5,
+   "f2p_total": 23,
+   "p2p_passed": 34,
+   "p2p_total": 34,
+   "f2p_failed": [
+    "feature::StringLimitSettingsTest/defaultsAreZero",
+    "feature::StringLimitTest/missingOrNullMeansUnlimited",
+    "feature::StringLimitSettingsTest/negativeKeyLengthInvalid",
+    "feature::StringLimitSettingsTest/fractionalStringLengthInvalid",
+    "feature::StringLimitSettingsTest/validValuesAccepted",
+    "feature::StringLimitSettingsTest/bothInvalidAndMixed",
+    "feature::StringLimitTest/realWholeNumberLimitWorks",
+    "feature::StringLimitTest/arrayElementExceedsLimit",
+    "feature::StringLimitTest/lengthIsDecodedUtf8Bytes",
+    "feature::StringLimitTest/valueLimitIgnoresKeys",
+    "feature::StringLimitTest/keyLimitIgnoresValues",
+    "feature::StringLimitTest/nestedAndRootValues",
+    "feature::StringLimitTest/nestedKeys",
+    "feature::StringLimitTest/singleQuotedStringsAndKeys",
+    "feature::StringLimitTest/numericKeys",
+    "feature::StringLimitTest/firstViolationInDocumentOrder",
+    "feature::StringLimitTest/keyCheckedBeforeColonDupAndValue",
+    "feature::StringLimitTest/readerReuseResetsLimitState"
+   ],
+   "p2p_failed": [],
+   "notes": [],
+   "build_failed": []
+  }
+ },
+ "trace": {
+  "feature::StringLimitSettingsTest/defaultsAreZero": [
+   "R1"
+  ],
+  "feature::StringLimitSettingsTest/strictAndEcmaModesLeaveKeys": [
+   "R1"
+  ],
+  "feature::StringLimitTest/missingOrNullMeansUnlimited": [
+   "R1",
+   "R2",
+   "R10"
+  ],
+  "feature::StringLimitSettingsTest/negativeKeyLengthInvalid": [
+   "R2",
+   "R3"
+  ],
+  "feature::StringLimitSettingsTest/fractionalStringLengthInvalid": [
+   "R2",
+   "R3"
+  ],
+  "feature::StringLimitSettingsTest/variousInvalidValues": [
+   "R2"
+  ],
+  "feature::StringLimitSettingsTest/validValuesAccepted": [
+   "R2"
+  ],
+  "feature::StringLimitSettingsTest/bothInvalidAndMixed": [
+   "R2",
+   "R3"
+  ],
+  "feature::StringLimitTest/realWholeNumberLimitWorks": [
+   "R2",
+   "R5"
+  ],
+  "feature::StringLimitTest/arrayElementExceedsLimit": [
+   "R5",
+   "R8"
+  ],
+  "feature::StringLimitTest/lengthIsDecodedUtf8Bytes": [
+   "R4",
+   "R5"
+  ],
+  "feature::StringLimitTest/valueLimitIgnoresKeys": [
+   "R4",
+   "R7",
+   "R8"
+  ],
+  "feature::StringLimitTest/keyLimitIgnoresValues": [
+   "R6",
+   "R7",
+   "R8"
+  ],
+  "feature::StringLimitTest/nestedAndRootValues": [
+   "R5",
+   "R8"
+  ],
+  "feature::StringLimitTest/nestedKeys": [
+   "R6",
+   "R8"
+  ],
+  "feature::StringLimitTest/singleQuotedStringsAndKeys": [
+   "R5",
+   "R6",
+   "R8"
+  ],
+  "feature::StringLimitTest/numericKeys": [
+   "R6",
+   "R8"
+  ],
+  "feature::StringLimitTest/firstViolationInDocumentOrder": [
+   "R9",
+   "R8"
+  ],
+  "feature::StringLimitTest/keyCheckedBeforeColonDupAndValue": [
+   "R9",
+   "R8"
+  ],
+  "feature::StringLimitTest/earlierSyntaxErrorUnchanged": [
+   "R9"
+  ],
+  "feature::StringLimitTest/conformingDocumentUnchanged": [
+   "R10"
+  ],
+  "feature::StringLimitTest/readerReuseResetsLimitState": [
+   "R11",
+   "R8"
+  ],
+  "feature::StringLimitTest/deprecatedReaderUnaffected": [
+   "R12"
+  ]
+ },
+ "rules": [
+  {
+   "id": "R1",
+   "text": "Both settings default to 0 (unlimited). setDefaults() stores 0 for both keys, and strictMode() and ecma404Mode() leave them unchanged. A key that is missing or null is treated as 0."
+  },
+  {
+   "id": "R2",
+   "text": "If \"maxStringLength\" or \"maxKeyLength\" holds an invalid value, validate(nullptr) returns false. validate(&inv) returns false and sets inv[key] to the offending value for each invalid key. Valid values are null, or a number with an integral value in [0, 4294967295] (signed int, unsigned int, or a real with no fractional part). Valid values do not appear in inv, and validation of other keys is unchanged."
+  },
+  {
+   "id": "R3",
+   "text": "If either key holds an invalid value, CharReaderBuilder::newCharReader() throws Json::RuntimeError (a std::exception), even when the other key is valid."
+  },
+  {
+   "id": "R4",
+   "text": "Length means the number of UTF-8 bytes in the string after escape decoding, not the number of source characters. \"\u00e9\" has length 2, \"\\n\" has length 1, a surrogate pair has length 4, a raw UTF-8 \u00e9 has length 2, and \"\" has length 0."
+  },
+  {
+   "id": "R5",
+   "text": "When maxStringLength is N > 0, a string value with length L makes the parse fail only if L > N; L == N is accepted. This covers every string value: the root value, array elements and object member values at any depth. With allowSingleQuotes, single-quoted string values are included and measured the same way."
+  },
+  {
+   "id": "R6",
+   "text": "When maxKeyLength is K > 0, an object key with length L makes the parse fail only if L > K. This covers string keys (double-quoted, or single-quoted with allowSingleQuotes) at any depth. With allowNumericKeys, a numeric key is measured by the length of the key string it produces (12345 becomes \"12345\", length 5)."
+  },
+  {
+   "id": "R7",
+   "text": "The two limits are independent. maxStringLength never applies to object keys, and maxKeyLength never applies to string values."
+  },
+  {
+   "id": "R8",
+   "text": "When a limit is broken, parse() returns false and fills errs (if not null) with a non-empty string. getStructuredErrors() is non-empty, and its first entry covers the offending token: for a quoted string or key, offset_start is the opening quote and offset_limit is one past the closing quote; for a numeric key, the offsets cover the number token. Offsets are byte offsets from the start of the parsed input, the same convention as other structured errors."
+  },
+  {
+   "id": "R9",
+   "text": "The document is checked in order, and parsing stops at the first over-long string or key, which is the first structured error. An object key is checked as soon as it has been read: before duplicate-key detection, before the ':' separator is checked, and before the member's value is read. A syntax error that comes before the first violation is reported as before."
+  },
+  {
+   "id": "R10",
+   "text": "A document in which every string value and key is within its limit parses exactly as it would without the limits: same return value, same root value and no errors."
+  },
+  {
+   "id": "R11",
+   "text": "Limits apply separately to each parse() call. If one CharReader fails a parse because of a limit, a later parse of a conforming document with the same reader succeeds and leaves getStructuredErrors() empty."
+  },
+  {
+   "id": "R12",
+   "text": "The limits affect only readers created by CharReaderBuilder. The deprecated Json::Reader behaves as before."
+  }
+ ],
+ "history": [
+  {
+   "attempt": 2,
+   "diagnosis": "The reference implementation is correct. The three failing tests (lengthIsDecodedUtf8Bytes, valueLimitIgnoresKeys, nestedKeys) are test bugs. The statement has the same bug. The JSON unicode escapes the tests depend on (\u00e9, and the surrogate pair \ud83d\ude00) were turned into literal UTF-8 characters (\u00e9, \ud83d\ude00) in both the test source and the statement. So the test documents contain a 2-byte literal \u00e9 instead of the 6-character escape. The expected offsets were written for the escaped form: a quoted \u00e9 is 8 bytes (offsets 0..8), and {\"key\":\"\u00e9\"} has its error at 7..15. They are therefore wrong for the literal form: a quoted \u00e9 is 4 bytes, the surrogate case expects 0..14, and the escaped double-\u00e9 key expects 1..15. The fix rewrites the tests to build each \\uXXXX escape at runtime with a helper, uEsc(), that joins a backslash, 'u' and hex digits. Raw UTF-8 bytes are built with static_cast<char>. No \\u or \\x sequence remains in the source to be rewritten again. Every expected offset is unchanged and now matches the actual input. The statement's R4 and Example 2 are rewritten to describe the escape sequences explicitly. No gold edits are needed."
+  }
+ ],
+ "attempts": 2,
+ "wall_seconds": 1049
+}

@@ -1,0 +1,537 @@
+[
+ {
+  "slug": "allow-string-concatenation",
+  "title": "Adjacent string literal concatenation in the reader",
+  "axis": "reader-dialect",
+  "public_api": "CharReaderBuilder settings key \"allowStringConcatenation\": bool (default false; strictMode and ecma404Mode set false). Accepted by CharReaderBuilder::validate.",
+  "summary": "When enabled, two or more string literals separated only by JSON whitespace are read as one string whose decoded content is the pieces joined in order, like C string literal concatenation. It works in every value position and in object key position. Each piece is decoded on its own, and the joined result is what is stored, compared for duplicate keys and given offsets. When the setting is off, parsing is unchanged.",
+  "rules_sketch": [
+   "Default false: [\"a\" \"b\"] fails to parse exactly as at base (missing ',' or ']' error).",
+   "Enabled: [\"a\" \"b\" \"c\"] parses to [\"abc\"]; root document \"x\"   \"y\" parses to \"xy\" and does not trigger failIfExtra.",
+   "Only JSON whitespace (space, tab, CR, LF) may separate pieces. If a comment appears between two string tokens, concatenation stops and the next string is a separate token, so existing error rules apply.",
+   "Object keys concatenate too: {\"a\" \"b\": 1} yields member \"ab\". The colon must follow the last piece.",
+   "Each piece is escape-decoded independently. A \\u high surrogate ending one piece and a low surrogate starting the next are NOT joined, so the parse fails exactly as a lone surrogate does at base.",
+   "With allowSingleQuotes true, quote styles may be mixed: \"a\" 'b' gives \"ab\". With allowSingleQuotes false, a single-quoted piece is an error as at base.",
+   "Empty pieces are allowed: \"\" \"\" gives the empty string. \"a\" \"\" gives \"a\".",
+   "getOffsetStart() of the result is the opening quote of the first piece. getOffsetLimit() is one past the closing quote of the last piece.",
+   "rejectDupKeys compares joined keys: {\"a\" \"b\":1, \"ab\":2} fails with the duplicate-key error.",
+   "A string followed by a non-string token is unaffected: [\"a\" 1] still fails with the missing-comma error.",
+   "Values containing no adjacent strings parse byte-identically to the setting being false (same values, offsets and errors)."
+  ],
+  "integration_points": [
+   "OurFeatures",
+   "OurReader::readValue",
+   "OurReader::readObject",
+   "OurReader::decodeString",
+   "OurReader::readToken",
+   "CharReaderBuilder::newCharReader",
+   "CharReaderBuilder::setDefaults",
+   "CharReaderBuilder::strictMode",
+   "CharReaderBuilder::ecma404Mode",
+   "CharReaderBuilder::validate"
+  ],
+  "why_hard": "Requires lookahead after a string token without consuming a non-string token. The same logic must be shared by the key path and the value path, offsets must span several tokens, and the surrogate rule and the comment-stops-concatenation rule are easy to get wrong.",
+  "novelty_terms": [
+   "allowStringConcatenation",
+   "allowStringConcatenation_",
+   "decodeConcatenatedString"
+  ]
+ },
+ {
+  "slug": "allow-digit-separators",
+  "title": "Underscore digit separators in numbers",
+  "axis": "reader-dialect",
+  "public_api": "CharReaderBuilder settings key \"allowDigitSeparators\": bool (default false; strictMode and ecma404Mode set false).",
+  "summary": "When enabled, a number literal may contain single '_' characters between two decimal digits, as in 1_000_000 or 3.141_592e1_0. The value is computed as if the underscores were removed, and the int/uint/real choice is unchanged. Misplaced underscores fail with a dedicated error covering the whole number token. When the setting is off, behaviour is unchanged.",
+  "rules_sketch": [
+   "Default false: [1_000] fails to parse as at base.",
+   "Enabled: 1_000 parses to intValue 1000. -1_0.2_5e1 parses to realValue -102.5.",
+   "An underscore is valid only when both its neighbours are ASCII digits. This applies in the integer part, the fraction part and the exponent digits.",
+   "Invalid placements: trailing (1_), doubled (1__0), next to '.' (1_.5, 1._5), next to 'e'/'E' (1_e5, 1e_5) or next to a sign (1e+_5, -_1). Each fails with the message \"Invalid digit separator in number\".",
+   "That error's structured offsets span the entire number token, from its first character (including any '-') to one past its last digit or underscore.",
+   "A leading underscore (_1) is not a number start and fails as an unknown token, exactly as at base.",
+   "Type classification uses the digits only: 18_446_744_073_709_551_615 is uintValue max, and 9_223_372_036_854_775_808 with a minus sign is intValue min.",
+   "getOffsetLimit() of a number value includes its underscores.",
+   "Underscores inside strings are ordinary characters and are never stripped.",
+   "With allowNumericKeys also enabled, {1_0: true} yields key \"10\". Without allowNumericKeys, a numeric key fails as at base.",
+   "allowSpecialFloats tokens (NaN, Infinity, -Infinity) are unaffected."
+  ],
+  "integration_points": [
+   "OurFeatures",
+   "OurReader::readNumber",
+   "OurReader::readToken",
+   "OurReader::decodeNumber",
+   "OurReader::decodeDouble",
+   "OurReader::readObject",
+   "CharReaderBuilder::newCharReader",
+   "CharReaderBuilder::setDefaults",
+   "CharReaderBuilder::strictMode",
+   "CharReaderBuilder::ecma404Mode",
+   "CharReaderBuilder::validate"
+  ],
+  "why_hard": "The token scanner must consume underscores without breaking the existing number boundaries. Validation needs neighbour checks across the '.', 'e' and sign boundaries. decodeNumber's overflow logic and the decodeDouble fallback must both see the stripped digits, and the error offsets must cover the full token.",
+  "novelty_terms": [
+   "allowDigitSeparators",
+   "allowDigitSeparators_",
+   "Invalid digit separator in number"
+  ]
+ },
+ {
+  "slug": "allow-newline-separators",
+  "title": "Line breaks as element separators",
+  "axis": "reader-dialect",
+  "public_api": "CharReaderBuilder settings key \"allowNewlineSeparators\": bool (default false; strictMode and ecma404Mode set false).",
+  "summary": "When enabled, a line break in the whitespace between two array elements or object members can stand in for a comma. An explicit comma is still accepted, and a comma plus line breaks counts as one separator. Line breaks inside comments, and line breaks inside a single member (around the colon), have no separator meaning. Root-level parsing is unaffected.",
+  "rules_sketch": [
+   "Default false: [1\\n2] fails with the existing missing-comma error.",
+   "Enabled: [1\\n2\\r\\n3\\r4] parses to [1,2,3,4]. CR, LF and CRLF each count as a line break, and several line breaks act as one separator.",
+   "A comma together with line breaks is one separator: [1\\n,\\n2] gives [1,2] with no extra element.",
+   "Line breaks before the first element or after the last element have no effect: [\\n1\\n] gives [1] and {\\n\"a\":1\\n} gives {\"a\":1}.",
+   "In objects, a line break can separate members only after a complete member value. {\"a\"\\n:\\n1\\n\"b\":2} gives {\"a\":1,\"b\":2}, because the line breaks around the colon are plain whitespace.",
+   "Only line breaks in whitespace runs count. If a comment lies between two elements, an explicit comma is required, otherwise the existing missing-comma error occurs.",
+   "Line breaks inside string literals are never separators (raw control characters in strings stay rejected as at base).",
+   "[1,\\n,2] still fails unless allowDroppedNullPlaceholders is true, in which case it gives [1,null,2] as at base.",
+   "Trailing commas after newline-separated items follow allowTrailingCommas unchanged: [1\\n2,\\n] needs allowTrailingCommas.",
+   "Two elements on the same line with no comma ([1 2]) still fail with the base error and base offsets.",
+   "At root level, 1\\n2 is not a sequence. failIfExtra true rejects it as at base, and failIfExtra false returns 1."
+  ],
+  "integration_points": [
+   "OurFeatures",
+   "OurReader::readArray",
+   "OurReader::readObject",
+   "OurReader::skipSpaces",
+   "OurReader::readTokenSkippingComments",
+   "CharReaderBuilder::newCharReader",
+   "CharReaderBuilder::setDefaults",
+   "CharReaderBuilder::strictMode",
+   "CharReaderBuilder::ecma404Mode",
+   "CharReaderBuilder::validate"
+  ],
+  "why_hard": "skipSpaces currently discards whitespace with no record of what it saw, so the reader must track whether a line break was crossed since the last value ended. That must be kept apart from line breaks inside comments and around colons, and it must interact correctly with trailing commas and dropped null placeholders.",
+  "novelty_terms": [
+   "allowNewlineSeparators",
+   "allowNewlineSeparators_",
+   "sawNewline"
+  ]
+ },
+ {
+  "slug": "max-string-length",
+  "title": "Per-string and per-key length limits",
+  "axis": "reader-limits",
+  "public_api": "CharReaderBuilder settings keys \"maxStringLength\": unsigned int and \"maxKeyLength\": unsigned int (both default 0 = unlimited; strictMode does not change them).",
+  "summary": "Puts an upper bound on the decoded byte length of string values and, separately, of object keys. The first violation in document order stops the parse with a dedicated error whose offsets cover the offending string token. Length is measured after escape decoding, in UTF-8 bytes. Settings that are negative or not integers are rejected when the reader is built.",
+  "rules_sketch": [
+   "Both keys default to 0, which means no limit, so default parsing is byte-identical to base.",
+   "Length is the decoded UTF-8 byte count: \"\u00e9\" counts 2, \"\\n\" counts 1, and a \ud83d\ude00 pair counts 4.",
+   "A string value of length L fails only when L > maxStringLength. L == limit is accepted.",
+   "String value violation message: \"String exceeds maxStringLength (N)\", with N the configured limit. Offsets run from the opening quote to one past the closing quote.",
+   "Object keys are checked only against maxKeyLength, with the message \"Key exceeds maxKeyLength (N)\". maxStringLength never applies to keys, and maxKeyLength never applies to values.",
+   "With allowNumericKeys, a numeric key is checked by the length of its resulting key string.",
+   "Single-quoted strings (allowSingleQuotes) are measured the same way.",
+   "A root-level string value is checked.",
+   "The first violation in document order is reported and parsing stops (parse returns false). A key violation is reported before its member value is read.",
+   "A negative or non-integral value for either key makes validate() report that key in its invalid output and makes newCharReader() throw (Json::RuntimeError when exceptions are enabled).",
+   "Reusing one CharReader for several parses applies the limits to each parse independently."
+  ],
+  "integration_points": [
+   "OurFeatures",
+   "OurReader::decodeString",
+   "OurReader::readObject",
+   "OurReader::readValue",
+   "OurReader::addError",
+   "CharReaderBuilder::newCharReader",
+   "CharReaderBuilder::setDefaults",
+   "CharReaderBuilder::validate"
+  ],
+  "why_hard": "The check has to happen after decoding, so the length is in decoded bytes and not source bytes. Keys and values go through different paths and different limits, the error offsets must come from the token rather than from a Value, and invalid settings need new validation.",
+  "novelty_terms": [
+   "maxStringLength",
+   "maxKeyLength",
+   "maxStringLength_",
+   "String exceeds maxStringLength"
+  ]
+ },
+ {
+  "slug": "max-container-elements",
+  "title": "Maximum array and object sizes",
+  "axis": "reader-limits",
+  "public_api": "CharReaderBuilder settings keys \"maxArraySize\": unsigned int and \"maxObjectSize\": unsigned int (default 0 = unlimited).",
+  "summary": "Limits how many elements a single array may contain and how many members a single object may contain. Each container is counted on its own, not cumulatively. Parsing fails as soon as the element or member that exceeds the limit begins, and the error offsets point at that element's first token. Dropped null placeholders and duplicate keys are counted as written in the input.",
+  "rules_sketch": [
+   "0 means no limit for either key, and defaults are byte-identical to base.",
+   "An array with exactly N elements is accepted when maxArraySize is N. The (N+1)th element fails with \"Array exceeds maxArraySize (N)\".",
+   "An object with exactly N members is accepted. The (N+1)th member fails with \"Object exceeds maxObjectSize (N)\".",
+   "Array error offsets are those of the first token of the (N+1)th element: for a container element that is its '[' or '{' token, and for a scalar the scalar's token.",
+   "Object error offsets are those of the (N+1)th member's key token, and the member value is not read.",
+   "Counts are per container: [[1,2],[3,4]] with maxArraySize 2 succeeds.",
+   "Dropped null placeholders count as elements: [1,,2] with allowDroppedNullPlaceholders and maxArraySize 2 fails at the second comma position where the placeholder begins.",
+   "A trailing comma (allowTrailingCommas) does not count as an element.",
+   "Duplicate keys count each time they appear (when rejectDupKeys is false): {\"a\":1,\"a\":2} fails with maxObjectSize 1 even though the result would have one member.",
+   "When both apply to the same member, the size check runs before the duplicate-key check, so the size error is the one reported.",
+   "Negative or non-integral settings make validate() report the key and make newCharReader() throw."
+  ],
+  "integration_points": [
+   "OurFeatures",
+   "OurReader::readArray",
+   "OurReader::readObject",
+   "OurReader::addError",
+   "CharReaderBuilder::newCharReader",
+   "CharReaderBuilder::setDefaults",
+   "CharReaderBuilder::validate"
+  ],
+  "why_hard": "Counting must follow the input text rather than the resulting Value, because of duplicates and placeholders, and must stop at the right token. The order relative to rejectDupKeys and the trailing-comma exclusion are easy to get wrong.",
+  "novelty_terms": [
+   "maxArraySize",
+   "maxObjectSize",
+   "Array exceeds maxArraySize",
+   "Object exceeds maxObjectSize"
+  ]
+ },
+ {
+  "slug": "max-value-count",
+  "title": "Total value count limit per document",
+  "axis": "reader-limits",
+  "public_api": "CharReaderBuilder settings key \"maxValueCount\": unsigned int (default 0 = unlimited).",
+  "summary": "Limits the total number of Json::Value nodes created while parsing one document: the root, every container and every scalar. Object keys are not counted. When the value that would exceed the limit begins, parsing fails with a dedicated error at that value's first token. The counter resets at the start of every parse call.",
+  "rules_sketch": [
+   "0 means no limit, and the default is byte-identical to base.",
+   "Each value counts 1 when it begins: [[1]] counts 3, {\"a\":[true,null]} counts 4, and the scalar root 5 counts 1.",
+   "Object keys are not values and do not count.",
+   "A document whose total equals the limit parses successfully.",
+   "The (N+1)th value fails with the message \"Document exceeds maxValueCount (N)\". Offsets are those of that value's first token ('[' or '{' for containers).",
+   "Dropped null placeholders count as values.",
+   "Duplicate members (rejectDupKeys false) count every occurrence, even when the later one overwrites the earlier.",
+   "Content after the root that failIfExtra inspects is not counted.",
+   "Reusing the same CharReader resets the counter for each parse() call: two consecutive parses of a document with exactly N values both succeed.",
+   "When the limit is exceeded, parse returns false and getStructuredErrors() holds exactly one error.",
+   "Negative or non-integral settings make validate() report the key and make newCharReader() throw."
+  ],
+  "integration_points": [
+   "OurFeatures",
+   "OurReader::parse",
+   "OurReader::readValue",
+   "OurReader::readArray",
+   "OurReader::readObject",
+   "CharReaderBuilder::newCharReader",
+   "CharReaderBuilder::setDefaults",
+   "CharReaderBuilder::validate"
+  ],
+  "why_hard": "The increment must happen in exactly one place for all value kinds, including the placeholder path that skips readValue. The error must anchor to the correct token, and the counter must be reset per parse on a reusable reader.",
+  "novelty_terms": [
+   "maxValueCount",
+   "maxValueCount_",
+   "valueCount_",
+   "Document exceeds maxValueCount"
+  ]
+ },
+ {
+  "slug": "align-member-values",
+  "title": "Column-aligned object member values",
+  "axis": "writer-format",
+  "public_api": "StreamWriterBuilder settings key \"alignMemberValues\": bool (default false).",
+  "summary": "When enabled, the styled writer pads each key in a multi-line object so that the colon symbols, and therefore the values, line up in one column within that object. The column is computed separately for each object from the byte width of its members' quoted, escaped keys. Nested objects align independently, and arrays are untouched. With empty indentation or the setting off, output is byte-identical to base.",
+  "rules_sketch": [
+   "Default false: output is byte-identical to base for all inputs.",
+   "Key width = byte length of the key exactly as written, including both quotes and escapes, and respecting emitUTF8: with emitUTF8 false, key \"\u00e9\" has width 8 (\"\u00e9\" quoted), and with emitUTF8 true it has width 4.",
+   "Within one object, each key gets (maxWidth - width) spaces inserted between its closing quote and the colon symbol (\" : \" normally, \": \" with enableYAMLCompatibility).",
+   "maxWidth is computed over the direct members of that object only. Child objects compute their own maxWidth, and a parent key's width never affects a child.",
+   "Objects with a single member get no padding. Empty objects print {} as at base.",
+   "Objects that are array elements are aligned individually, each with its own width.",
+   "Arrays and their elements are unaffected.",
+   "When indentation is the empty string, the setting is ignored (no padding at all).",
+   "Padding is applied even when dropNullPlaceholders leaves the value empty.",
+   "Comments on members (commentStyle All) do not affect width computation or comment placement.",
+   "Non-bool settings values are interpreted with asBool()."
+  ],
+  "integration_points": [
+   "BuiltStyledStreamWriter::BuiltStyledStreamWriter",
+   "BuiltStyledStreamWriter::writeValue",
+   "StreamWriterBuilder::newStreamWriter",
+   "StreamWriterBuilder::setDefaults",
+   "StreamWriterBuilder::validate",
+   "valueToQuotedStringN"
+  ],
+  "why_hard": "Width must be measured on the escaped output form, which depends on emitUTF8, before any member is written. It is a two-pass job per object, the colon symbol varies, and the exceptions for empty indentation and nesting must all be respected.",
+  "novelty_terms": [
+   "alignMemberValues",
+   "alignMemberValues_",
+   "keyColumnWidth"
+  ]
+ },
+ {
+  "slug": "inline-depth-layout",
+  "title": "Collapse containers below a nesting depth onto one line",
+  "axis": "writer-format",
+  "public_api": "StreamWriterBuilder settings key \"inlineDepth\": int (default -1 = disabled).",
+  "summary": "When inlineDepth is d >= 0, every array or object at nesting depth >= d (the root is depth 0) is written on a single line, along with everything inside it. Inline arrays use the writer's existing one-line array form, and inline objects use the matching brace form with the configured colon symbol. Containers holding comments that would be emitted are never inlined. Shallower containers keep the existing layout rules.",
+  "rules_sketch": [
+   "-1 (default) and any other negative integer disable the feature, and output is byte-identical to base.",
+   "A non-integer value makes newStreamWriter() throw, and validate() reports the key.",
+   "Depth: root is 0, and each member value or array element is one deeper than its container.",
+   "An inline non-empty array is written as \"[ \" + elements joined by \", \" + \" ]\" (the same bytes as the existing single-line array form).",
+   "An inline non-empty object is written as \"{ \" + members joined by \", \" + \" }\", each member being quotedKey + colonSymbol + value (\" : \" or \": \" with enableYAMLCompatibility).",
+   "Empty containers are always written as [] and {}.",
+   "All descendants of an inline container are inline regardless of their own depth or size (no rightMargin wrapping).",
+   "inlineDepth 0 writes the whole document on one line, with no newline added.",
+   "With commentStyle All, a container whose subtree has any comment is not inlined and falls back to normal layout (its children are still considered at their own depths).",
+   "With commentStyle None, comments are ignored for this decision.",
+   "indentation \"\" leaves output unchanged (already single-line), and dropNullPlaceholders applies inside inline containers as usual.",
+   "An inline container that is a member value starts on the same line as its key, as containers do today."
+  ],
+  "integration_points": [
+   "BuiltStyledStreamWriter::BuiltStyledStreamWriter",
+   "BuiltStyledStreamWriter::writeValue",
+   "BuiltStyledStreamWriter::writeArrayValue",
+   "BuiltStyledStreamWriter::isMultilineArray",
+   "StreamWriterBuilder::newStreamWriter",
+   "StreamWriterBuilder::setDefaults",
+   "StreamWriterBuilder::validate"
+  ],
+  "why_hard": "The writer does not track depth today, and inline output must bypass the childValues_ and indentation machinery without disturbing it. The comment fallback needs a subtree scan, and the exact spacing must match the existing one-line array form.",
+  "novelty_terms": [
+   "inlineDepth",
+   "inlineDepth_",
+   "writeInlineValue",
+   "depth_"
+  ]
+ },
+ {
+  "slug": "array-items-per-line",
+  "title": "Fixed number of scalar items per line in arrays",
+  "axis": "writer-format",
+  "public_api": "StreamWriterBuilder settings key \"arrayItemsPerLine\": unsigned int (default 0 = disabled).",
+  "summary": "When set to N > 0, an array that contains only scalars and has more than N elements is written as rows of N items. Each row sits on its own indented line, and rows are separated by a trailing comma. Arrays with N or fewer elements, arrays containing any container, and arrays with comments keep the existing layout. This gives compact, readable numeric tables.",
+  "rules_sketch": [
+   "0 (default) means output byte-identical to base.",
+   "Eligible arrays: size > N, every element is null/bool/number/string, and (with commentStyle All) no element has a comment.",
+   "Layout: '[' then a newline, then rows indented one level deeper than the '['-line indentation, then a newline, the parent indentation and ']'.",
+   "Within a row, items are joined by \", \". Every row except the last ends with \",\". No row has trailing spaces.",
+   "The last row may contain fewer than N items: 7 items with N=3 give rows of 3,3,1.",
+   "Arrays with size <= N use the existing single-line or multi-line decision unchanged.",
+   "Arrays containing any array or object element use the existing layout (but their scalar-only child arrays are still eligible).",
+   "Empty arrays print [] as at base.",
+   "indentation \"\" disables the feature (output unchanged).",
+   "With dropNullPlaceholders, a null item contributes empty text but keeps its separator, e.g. \"1, , 3\".",
+   "Negative or non-integer settings make newStreamWriter() throw and are reported by validate()."
+  ],
+  "integration_points": [
+   "BuiltStyledStreamWriter::BuiltStyledStreamWriter",
+   "BuiltStyledStreamWriter::writeArrayValue",
+   "BuiltStyledStreamWriter::isMultilineArray",
+   "StreamWriterBuilder::newStreamWriter",
+   "StreamWriterBuilder::setDefaults",
+   "StreamWriterBuilder::validate"
+  ],
+  "why_hard": "The eligibility test interacts with the existing multi-line heuristic and with comments. Row and comma placement plus indentation have to be exact to the byte, and the remainder row is an easy off-by-one.",
+  "novelty_terms": [
+   "arrayItemsPerLine",
+   "arrayItemsPerLine_",
+   "writeArrayRows"
+  ]
+ },
+ {
+  "slug": "value-contains-pattern",
+  "title": "Structural containment test",
+  "axis": "value-algorithm",
+  "public_api": "bool Value::contains(const Value& pattern) const;",
+  "summary": "Returns true when this value structurally contains pattern. For objects, each pattern member must be present and contained recursively. For arrays, the pattern's elements must match an ordered subsequence of this array. Scalars must be equal, with numeric equality across int, uint and real. Missing members, type mismatches and order violations give false.",
+  "rules_sketch": [
+   "Objects: true iff every member name of pattern exists in this object and this[name].contains(pattern[name]). Extra members in this are ignored.",
+   "Arrays: true iff the pattern elements can be matched, in order, to a subsequence of this array's elements using contains (each element of this used at most once). [1,1] is not contained in [1], and [2,1] is not contained in [1,2].",
+   "An empty object pattern is contained in any object but not in arrays, null or scalars. Likewise an empty array pattern is contained only in arrays.",
+   "null pattern is contained only in null. A pattern member with null value requires the member to exist and be null.",
+   "Booleans match only booleans of equal value, and never numbers.",
+   "Strings match byte-for-byte, including embedded NUL characters.",
+   "int and uint compare by mathematical value: Value(1) and Value(1u) match, and Value(-1) never matches a uint.",
+   "A real matches an int/uint only if it is finite, integral, within that type's range and exactly equal. Value(maxUInt64AsDouble) does not match Value::maxUInt64, because 2^64 is out of range.",
+   "Real vs real uses ==.",
+   "Containment is reflexive: v.contains(v) is true for all values, including nested ones.",
+   "Type mismatches between container and scalar (or object vs array) return false, never throw."
+  ],
+  "integration_points": [
+   "Value::compare",
+   "Value::find",
+   "Value::isMember",
+   "json_value.cpp (new member)"
+  ],
+  "why_hard": "It combines recursive object matching with ordered subsequence matching that uses a recursive predicate, plus exact mixed-type numeric equality whose range edges are easy to get wrong.",
+  "novelty_terms": [
+   "contains",
+   "containsNumeric",
+   "matchSubsequence"
+  ]
+ },
+ {
+  "slug": "natural-order-compare",
+  "title": "Natural-order total comparison of values",
+  "axis": "value-algorithm",
+  "public_api": "int Value::naturalCompare(const Value& other) const; // returns <0, 0, >0",
+  "summary": "A total ordering of Values meant for human-friendly sorting. Numbers compare by mathematical value across int, uint and real. Strings use natural ordering, where runs of digits compare numerically. Containers compare recursively. Unlike compare(), int 1 and real 1.0 compare equal, and \"file2\" sorts before \"file10\".",
+  "rules_sketch": [
+   "Type rank: null < bool < number (int/uint/real together) < string < array < object.",
+   "false < true.",
+   "Numbers compare by exact mathematical value: Value(-1) < Value(0u), Value(maxUInt64) > Value(maxInt64), Value(2) < Value(2.5) < Value(3u). Equal values of different types return 0.",
+   "NaN reals rank after all other numbers, and two NaNs compare equal.",
+   "Strings are split into maximal runs of ASCII digits and runs of other bytes, and runs are compared pairwise.",
+   "Digit runs compare numerically regardless of length (strip leading zeros, then shorter is smaller, then bytewise), so arbitrarily long runs never overflow.",
+   "Non-digit runs compare bytewise as unsigned char. Embedded NUL is a non-digit byte.",
+   "When one string's current run is digits and the other's is non-digits, the digit run sorts first.",
+   "If one run sequence is a prefix of the other, the shorter string sorts first (\"a\" < \"a1\").",
+   "If all runs are naturally equal (\"a01\" vs \"a1\"), fall back to plain bytewise comparison of the whole strings, so the result is 0 only for identical strings.",
+   "Arrays compare elementwise with naturalCompare, and a strict prefix sorts first.",
+   "Objects: list each object's keys sorted by natural string order, compare (key, then value) pairs in that order, and a strict prefix sorts first."
+  ],
+  "integration_points": [
+   "Value::compare",
+   "Value::getMemberNames",
+   "json_value.cpp (new member)"
+  ],
+  "why_hard": "Exact cross-type numeric comparison, a digit-run tokenizer with arbitrary-length numeric compare and a bytewise tie-break, and recursive container ordering with naturally sorted keys each have their own edge cases.",
+  "novelty_terms": [
+   "naturalCompare",
+   "compareNumericExact",
+   "compareNaturalStrings"
+  ]
+ },
+ {
+  "slug": "value-prune-empty",
+  "title": "Recursive pruning of nulls and empty containers",
+  "axis": "value-algorithm",
+  "public_api": "enum PruneOption { pruneNulls = 1, pruneEmptyArrays = 2, pruneEmptyObjects = 4, pruneEmptyStrings = 8 }; ArrayIndex Value::prune(unsigned options); // returns number of removed members/elements",
+  "summary": "Removes, recursively and bottom-up, object members and array elements whose values match the selected categories: nulls, empty arrays, empty objects and empty strings. Children are pruned first, so a container that becomes empty is itself removed when its category is selected. Array elements are compacted in order. The receiver itself is never removed. The return value counts every removed member or element.",
+  "rules_sketch": [
+   "options == 0 changes nothing and returns 0.",
+   "Processing is post-order: a child's subtree is pruned before deciding whether the child itself is removed.",
+   "Cascade: {\"a\":{\"b\":null}} with pruneNulls|pruneEmptyObjects becomes {} and returns 2.",
+   "Without pruneEmptyObjects, the same input becomes {\"a\":{}} and returns 1.",
+   "Array removal compacts: [1,null,2,[],3] with pruneNulls|pruneEmptyArrays becomes [1,2,3] and returns 2.",
+   "Containers that were already empty before pruning are removed too when their flag is set.",
+   "The receiver is never removed: calling prune on null, {} or [] returns 0 and leaves the value unchanged, and a root that becomes empty stays as an empty container of the same type.",
+   "Calling prune on a scalar returns 0 and has no effect.",
+   "pruneEmptyStrings removes only strings of length 0. \" \", false, 0 and 0.0 are never removed.",
+   "Each removed member/element counts 1, and its already-pruned descendants removed earlier are counted separately when they were removed. A removed subtree's still-present contents are not counted.",
+   "Kept values keep their comments and offsets."
+  ],
+  "integration_points": [
+   "Value::removeMember",
+   "Value::removeIndex",
+   "Value::size",
+   "json_value.cpp (new member)",
+   "value.h (new enum)"
+  ],
+  "why_hard": "Post-order mutation while iterating maps and arrays, cascading removal, and the exact counting rules (removed subtrees vs removed descendants) are easy to miscount or to break iterator validity.",
+  "novelty_terms": [
+   "prune",
+   "PruneOption",
+   "pruneNulls",
+   "pruneEmptyArrays",
+   "pruneEmptyObjects",
+   "pruneEmptyStrings"
+  ]
+ },
+ {
+  "slug": "value-at-offset",
+  "title": "Locate the deepest parsed value at a source offset",
+  "axis": "cross-module",
+  "public_api": "Value const* Value::findAtOffset(ptrdiff_t offset) const; Value* Value::findAtOffset(ptrdiff_t offset);",
+  "summary": "Uses the [start, limit) source offsets that CharReader records on every parsed Value. It returns the deepest value in the subtree whose range contains the given byte offset, or nullptr. Offsets that fall in keys, punctuation or whitespace of a container map to that container. Values without positions (start == limit) are transparent, so their children are still searched. Typical use is mapping an editor cursor back to a parsed value.",
+  "rules_sketch": [
+   "A value contains offset o iff getOffsetStart() <= o < getOffsetLimit(). Limits are exclusive.",
+   "Return the deepest value containing o: if this contains o, return the child result when a child contains o, otherwise return this.",
+   "A positioned value (start < limit) that does not contain o is pruned: its children are not searched.",
+   "An unpositioned value (start == limit, e.g. built programmatically) never matches itself, but its children are searched, so a parsed subtree assigned into a fresh object is still found.",
+   "Offsets inside an object's key text, the colon, commas or whitespace map to the enclosing container.",
+   "Offsets inside a string value's quotes, including the quotes themselves, return the string value.",
+   "Negative offsets and offsets >= root limit return nullptr when the root is positioned.",
+   "Children are searched in iteration order and the first match wins (parsed ranges do not overlap).",
+   "Coordinates are exactly those reported by getOffsetStart()/getOffsetLimit() for values from CharReaderBuilder.",
+   "Copies preserve offsets, so findAtOffset works identically on a copy of a parsed tree.",
+   "The non-const overload returns a mutable pointer to the same node the const overload would find."
+  ],
+  "integration_points": [
+   "Value::getOffsetStart",
+   "Value::getOffsetLimit",
+   "OurReader::readValue",
+   "OurReader::readObject",
+   "OurReader::readArray",
+   "json_value.cpp (new members)"
+  ],
+  "why_hard": "The search must combine pruning with transparency for unpositioned nodes and handle exclusive limits and gaps between members correctly. It also depends on getting reader-produced offsets right across all value kinds.",
+  "novelty_terms": [
+   "findAtOffset",
+   "isPositioned",
+   "containsOffset"
+  ]
+ },
+ {
+  "slug": "path-wildcard-resolve",
+  "title": "Wildcard components and multi-result resolution in Json::Path",
+  "axis": "cross-module",
+  "public_api": "std::vector<const Value*> Path::resolveAll(const Value& root) const; path syntax additions \"[*]\" (any array element) and \".*\" (any object member).",
+  "summary": "Extends Json::Path with two wildcard components: [*] matches every element of an array, and .* matches every member value of an object. resolveAll returns pointers to all matches in a fixed depth-first order. Non-matching types simply drop out of the result. The existing resolve overloads return the first match, and make() rejects wildcard paths.",
+  "rules_sketch": [
+   "\"[*]\" is a wildcard only when written exactly as '[', '*', ']'.",
+   "\".*\" is a wildcard only when the key text after '.' is exactly \"*\" (followed by '.', '[' or end of path). \".*a\" is the literal key \"*a\".",
+   "A key supplied through \".%\" with PathArgument(\"*\") is the literal key \"*\", never a wildcard.",
+   "[*] on an array yields every element in index order. On non-arrays, including null and objects, it yields nothing.",
+   ".* on an object yields every member value in member-name order (the same order as getMemberNames). On non-objects it yields nothing.",
+   "Results are ordered depth-first, with outer components as the major order: for \".*[*]\" all elements of the first member come before those of the second.",
+   "Empty arrays/objects yield no results, and no null placeholders appear in the result.",
+   "Non-wildcard components behave as today: a missing key or out-of-range index removes that branch.",
+   "A path with no wildcards returns at most one pointer. A member that exists with a null value is returned (non-empty vector), while a missing one gives an empty vector.",
+   "resolve(root) on a wildcard path returns *resolveAll(root)[0], or nullSingleton() if empty. resolve(root, default) returns a copy of the first match or default.",
+   "make(root) on a path containing a wildcard throws Json::LogicError and does not modify root."
+  ],
+  "integration_points": [
+   "Path::Path",
+   "Path::makePath",
+   "Path::addPathInArg",
+   "Path::resolve",
+   "Path::make",
+   "PathArgument (new kind)"
+  ],
+  "why_hard": "The path tokenizer needs new kinds with exact lexical boundaries that do not clash with % placeholders and literal keys. Resolution must expand like a breadth of branches while keeping depth-first order, and the existing APIs must keep their semantics.",
+  "novelty_terms": [
+   "resolveAll",
+   "kindAnyIndex",
+   "kindAnyKey",
+   "[*]",
+   ".*"
+  ]
+ },
+ {
+  "slug": "path-quoted-keys",
+  "title": "Quoted key components and Path::toString",
+  "axis": "cross-module",
+  "public_api": "String Path::toString() const; path syntax addition [\"<json string literal>\"] for keys.",
+  "summary": "Lets Json::Path address keys containing '.', '[', ']', '%' or that are empty, by writing them as a bracketed JSON string literal such as [\"a.b\"]. Escapes are decoded with JSON rules. Path::toString produces a canonical path string that, when parsed again, resolves to the same nodes. Placeholder arguments appear in toString as their concrete values.",
+  "rules_sketch": [
+   "Inside a path, '[' immediately followed by '\"' begins a quoted key. It ends at the matching unescaped '\"', which must be immediately followed by ']'.",
+   "Quoted keys decode JSON escapes \\\" \\\\ \\/ \\b \\f \\n \\r \\t and \\uXXXX, with surrogate pairs combined into UTF-8.",
+   "A quoted key may follow the root '.', a previous key or an index directly: .a[\"b.c\"][0] has components key a, key \"b.c\", index 0.",
+   "An unterminated quoted key, a missing ']', an invalid escape or a lone surrogate makes the Path constructor throw Json::LogicError.",
+   "toString() of a path with no components is \".\".",
+   "An index component is rendered as \"[n]\".",
+   "A key consisting only of one or more [A-Za-z0-9_] characters is rendered as \".key\".",
+   "Any other key (empty, or containing other bytes, including \"%\" and \"*\") is rendered as [\"...\"] using valueToQuotedString escaping (non-ASCII is escaped as \\u sequences).",
+   "Components supplied via % placeholders are rendered by their concrete key or index values.",
+   "Round trip: for any Path p, Path(p.toString()) resolves to the same node as p on every root.",
+   "Existing unquoted syntax (.name, [n], .%, [%]) parses exactly as before."
+  ],
+  "integration_points": [
+   "Path::Path",
+   "Path::makePath",
+   "Path::invalidPath",
+   "Path::resolve",
+   "valueToQuotedString",
+   "codePointToUTF8"
+  ],
+  "why_hard": "Path parsing works on raw pointers with ad-hoc rules, and quoted keys need a JSON string decoder inside it, including surrogate pairs. toString must pick the right form for each key so the round trip holds even for keys such as \"%\", \"\" or ones containing quotes and non-ASCII bytes.",
+  "novelty_terms": [
+   "toString",
+   "quoted key",
+   "decodePathString",
+   "kindKey"
+  ]
+ }
+]

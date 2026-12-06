@@ -1,0 +1,545 @@
+diff --git a/src/test_lib_json/CMakeLists.txt b/src/test_lib_json/CMakeLists.txt
+index 1c3fce9..9530897 100644
+--- a/src/test_lib_json/CMakeLists.txt
++++ b/src/test_lib_json/CMakeLists.txt
+@@ -37,3 +37,12 @@ if(JSONCPP_WITH_POST_BUILD_UNITTEST)
+         COMMAND ${CMAKE_CROSSCOMPILING_EMULATOR} $<TARGET_FILE:jsoncpp_test>
+     )
+ endif()
++
++# Feature tests for this task (separate binary; see feature_test.cpp).
++add_executable(jsoncpp_feature_test EXCLUDE_FROM_ALL jsontest.cpp jsontest.h feature_test.cpp)
++if(BUILD_SHARED_LIBS)
++    target_link_libraries(jsoncpp_feature_test jsoncpp_lib)
++else()
++    target_link_libraries(jsoncpp_feature_test jsoncpp_static)
++endif()
++set_target_properties(jsoncpp_feature_test PROPERTIES OUTPUT_NAME jsoncpp_feature_test)
+diff --git a/src/test_lib_json/feature_test.cpp b/src/test_lib_json/feature_test.cpp
+new file mode 100644
+index 0000000..55b59bc
+--- /dev/null
++++ b/src/test_lib_json/feature_test.cpp
+@@ -0,0 +1,522 @@
++// Feature tests for this task. Built as a separate binary so the existing suite
++// still builds and runs when the feature is missing.
++#include "jsontest.h"
++#include <json/json.h>
++#include <cmath>
++#include <cstring>
++#include <limits>
++#include <memory>
++#include <sstream>
++#include <string>
++#include <vector>
++
++static std::deque<JsonTest::TestCaseFactory> local_;
++#define JSONTEST_FIXTURE_LOCAL(FixtureType, name)                              \
++  JSONTEST_FIXTURE_V2(FixtureType, name, local_)
++
++namespace {
++
++struct LimitParseResult {
++  bool ok = false;
++  Json::Value root;
++  Json::String errs;
++  std::vector<Json::CharReader::StructuredError> structured;
++};
++
++LimitParseResult limitParse(const Json::CharReaderBuilder& b,
++                            const std::string& doc) {
++  LimitParseResult p;
++  std::unique_ptr<Json::CharReader> r(b.newCharReader());
++  p.ok = r->parse(doc.data(), doc.data() + doc.size(), &p.root, &p.errs);
++  p.structured = r->getStructuredErrors();
++  return p;
++}
++
++bool newReaderThrowsRuntimeError(const Json::CharReaderBuilder& b) {
++  bool threw = false;
++  try {
++    std::unique_ptr<Json::CharReader> r(b.newCharReader());
++  } catch (const Json::RuntimeError&) {
++    threw = true;
++  } catch (...) {
++    threw = false;
++  }
++  return threw;
++}
++
++// Builds the six-character JSON escape sequence: backslash, 'u', 4 hex digits.
++std::string uEsc(const char* hex4) {
++  std::string s(1, '\\');
++  s += 'u';
++  s += hex4;
++  return s;
++}
++
++// Raw (unescaped) UTF-8 encoding of U+00E9: two bytes 0xC3 0xA9.
++std::string rawEAcute() {
++  std::string s;
++  s += static_cast<char>(0xC3);
++  s += static_cast<char>(0xA9);
++  return s;
++}
++
++} // namespace
++
++class StringLimitTest : public JsonTest::TestCase {
++public:
++  void expectFailAt(const LimitParseResult& p, ptrdiff_t start,
++                    ptrdiff_t limit) {
++    JSONTEST_ASSERT(!p.ok);
++    JSONTEST_ASSERT(!p.errs.empty());
++    JSONTEST_ASSERT(!p.structured.empty());
++    if (!p.structured.empty()) {
++      JSONTEST_ASSERT_EQUAL(start, p.structured[0].offset_start);
++      JSONTEST_ASSERT_EQUAL(limit, p.structured[0].offset_limit);
++    }
++  }
++  void expectOk(const LimitParseResult& p) {
++    JSONTEST_ASSERT(p.ok);
++    JSONTEST_ASSERT(p.structured.empty());
++  }
++};
++
++class StringLimitSettingsTest : public JsonTest::TestCase {};
++
++// covers: R1
++JSONTEST_FIXTURE_LOCAL(StringLimitSettingsTest, defaultsAreZero) {
++  Json::CharReaderBuilder b;
++  JSONTEST_ASSERT(b.settings_.isMember("maxStringLength"));
++  JSONTEST_ASSERT(b.settings_.isMember("maxKeyLength"));
++  JSONTEST_ASSERT_EQUAL(0u, b.settings_["maxStringLength"].asUInt());
++  JSONTEST_ASSERT_EQUAL(0u, b.settings_["maxKeyLength"].asUInt());
++  JSONTEST_ASSERT(b.validate(nullptr));
++  Json::Value inv;
++  JSONTEST_ASSERT(b.validate(&inv));
++  JSONTEST_ASSERT(inv.empty());
++
++  Json::Value s;
++  Json::CharReaderBuilder::setDefaults(&s);
++  JSONTEST_ASSERT_EQUAL(0u, s["maxStringLength"].asUInt());
++  JSONTEST_ASSERT_EQUAL(0u, s["maxKeyLength"].asUInt());
++}
++
++// covers: R1
++JSONTEST_FIXTURE_LOCAL(StringLimitSettingsTest, strictAndEcmaModesLeaveKeys) {
++  Json::Value s;
++  s["maxStringLength"] = 7;
++  s["maxKeyLength"] = 9;
++  Json::CharReaderBuilder::strictMode(&s);
++  JSONTEST_ASSERT_EQUAL(7u, s["maxStringLength"].asUInt());
++  JSONTEST_ASSERT_EQUAL(9u, s["maxKeyLength"].asUInt());
++  Json::CharReaderBuilder::ecma404Mode(&s);
++  JSONTEST_ASSERT_EQUAL(7u, s["maxStringLength"].asUInt());
++  JSONTEST_ASSERT_EQUAL(9u, s["maxKeyLength"].asUInt());
++
++  Json::CharReaderBuilder b;
++  b["maxStringLength"] = 3;
++  Json::CharReaderBuilder::strictMode(&b.settings_);
++  JSONTEST_ASSERT_EQUAL(3u, b.settings_["maxStringLength"].asUInt());
++  JSONTEST_ASSERT_EQUAL(0u, b.settings_["maxKeyLength"].asUInt());
++}
++
++// covers: R1, R2, R10
++JSONTEST_FIXTURE_LOCAL(StringLimitTest, missingOrNullMeansUnlimited) {
++  Json::CharReaderBuilder b;
++  b.settings_.removeMember("maxStringLength");
++  b["maxKeyLength"] = Json::Value();
++  JSONTEST_ASSERT(b.validate(nullptr));
++  Json::Value inv;
++  JSONTEST_ASSERT(b.validate(&inv));
++  JSONTEST_ASSERT(!inv.isMember("maxStringLength"));
++  JSONTEST_ASSERT(!inv.isMember("maxKeyLength"));
++  LimitParseResult p = limitParse(
++      b, R"({"averyveryverylongkey":"averyveryveryverylongvalue"})");
++  expectOk(p);
++  JSONTEST_ASSERT_STRING_EQUAL("averyveryveryverylongvalue",
++                               p.root["averyveryverylongkey"].asString());
++}
++
++// covers: R2, R3
++JSONTEST_FIXTURE_LOCAL(StringLimitSettingsTest, negativeKeyLengthInvalid) {
++  Json::CharReaderBuilder b;
++  b["maxKeyLength"] = -1;
++  JSONTEST_ASSERT(!b.validate(nullptr));
++  Json::Value inv;
++  JSONTEST_ASSERT(!b.validate(&inv));
++  JSONTEST_ASSERT_EQUAL(1u, inv.size());
++  JSONTEST_ASSERT(inv.isMember("maxKeyLength"));
++  JSONTEST_ASSERT(inv["maxKeyLength"] == Json::Value(-1));
++  JSONTEST_ASSERT(!inv.isMember("maxStringLength"));
++  JSONTEST_ASSERT(newReaderThrowsRuntimeError(b));
++}
++
++// covers: R2, R3
++JSONTEST_FIXTURE_LOCAL(StringLimitSettingsTest, fractionalStringLengthInvalid) {
++  Json::CharReaderBuilder b;
++  b["maxStringLength"] = 2.5;
++  JSONTEST_ASSERT(!b.validate(nullptr));
++  Json::Value inv;
++  JSONTEST_ASSERT(!b.validate(&inv));
++  JSONTEST_ASSERT_EQUAL(1u, inv.size());
++  JSONTEST_ASSERT(inv["maxStringLength"] == Json::Value(2.5));
++  JSONTEST_ASSERT(!inv.isMember("maxKeyLength"));
++  JSONTEST_ASSERT(newReaderThrowsRuntimeError(b));
++}
++
++// covers: R2
++JSONTEST_FIXTURE_LOCAL(StringLimitSettingsTest, variousInvalidValues) {
++  std::vector<Json::Value> bad;
++  bad.push_back(Json::Value(Json::Int64(4294967296LL)));
++  bad.push_back(Json::Value(Json::UInt64(4294967296ULL)));
++  bad.push_back(Json::Value(1e10));
++  bad.push_back(Json::Value(-1.0));
++  bad.push_back(Json::Value(-0.5));
++  bad.push_back(Json::Value("5"));
++  bad.push_back(Json::Value(true));
++  bad.push_back(Json::Value(false));
++  bad.push_back(Json::Value(Json::arrayValue));
++  bad.push_back(Json::Value(Json::objectValue));
++  for (const auto& v : bad) {
++    for (const char* key : {"maxStringLength", "maxKeyLength"}) {
++      Json::CharReaderBuilder b;
++      b[key] = v;
++      JSONTEST_ASSERT(!b.validate(nullptr)) << key;
++      Json::Value inv;
++      JSONTEST_ASSERT(!b.validate(&inv)) << key;
++      JSONTEST_ASSERT(inv.isMember(key)) << key;
++      JSONTEST_ASSERT(inv[key] == v) << key;
++      JSONTEST_ASSERT_EQUAL(1u, inv.size());
++    }
++  }
++}
++
++// covers: R2
++JSONTEST_FIXTURE_LOCAL(StringLimitSettingsTest, validValuesAccepted) {
++  std::vector<Json::Value> good;
++  good.push_back(Json::Value(0));
++  good.push_back(Json::Value(7));
++  good.push_back(Json::Value(7u));
++  good.push_back(Json::Value(5.0));
++  good.push_back(Json::Value(0.0));
++  good.push_back(Json::Value(4294967295u));
++  good.push_back(Json::Value(Json::Int64(4294967295LL)));
++  good.push_back(Json::Value(4294967295.0));
++  good.push_back(Json::Value());
++  for (const auto& v : good) {
++    Json::CharReaderBuilder b;
++    b["maxStringLength"] = v;
++    b["maxKeyLength"] = v;
++    JSONTEST_ASSERT(b.validate(nullptr));
++    Json::Value inv;
++    JSONTEST_ASSERT(b.validate(&inv));
++    JSONTEST_ASSERT(inv.empty());
++    JSONTEST_ASSERT(!newReaderThrowsRuntimeError(b));
++  }
++}
++
++// covers: R2, R3
++JSONTEST_FIXTURE_LOCAL(StringLimitSettingsTest, bothInvalidAndMixed) {
++  {
++    Json::CharReaderBuilder b;
++    b["maxStringLength"] = "abc";
++    b["maxKeyLength"] = -3;
++    Json::Value inv;
++    JSONTEST_ASSERT(!b.validate(&inv));
++    JSONTEST_ASSERT_EQUAL(2u, inv.size());
++    JSONTEST_ASSERT(inv["maxStringLength"] == Json::Value("abc"));
++    JSONTEST_ASSERT(inv["maxKeyLength"] == Json::Value(-3));
++    JSONTEST_ASSERT(newReaderThrowsRuntimeError(b));
++  }
++  {
++    Json::CharReaderBuilder b;
++    b["maxStringLength"] = 5;
++    b["maxKeyLength"] = 1.5;
++    Json::Value inv;
++    JSONTEST_ASSERT(!b.validate(&inv));
++    JSONTEST_ASSERT(!inv.isMember("maxStringLength"));
++    JSONTEST_ASSERT(inv.isMember("maxKeyLength"));
++    JSONTEST_ASSERT(newReaderThrowsRuntimeError(b));
++  }
++  {
++    Json::CharReaderBuilder b;
++    b["maxStringLength"] = true;
++    b["maxKeyLength"] = 5;
++    JSONTEST_ASSERT(newReaderThrowsRuntimeError(b));
++  }
++}
++
++// covers: R2, R5
++JSONTEST_FIXTURE_LOCAL(StringLimitTest, realWholeNumberLimitWorks) {
++  Json::CharReaderBuilder b;
++  b["maxStringLength"] = 5.0;
++  JSONTEST_ASSERT(b.validate(nullptr));
++  expectOk(limitParse(b, R"("abcde")"));
++  expectFailAt(limitParse(b, R"("abcdef")"), 0, 8);
++}
++
++// covers: R5, R8
++JSONTEST_FIXTURE_LOCAL(StringLimitTest, arrayElementExceedsLimit) {
++  Json::CharReaderBuilder b;
++  b["maxStringLength"] = 3;
++  expectFailAt(limitParse(b, R"(["abc","abcd"])"), 7, 13);
++  LimitParseResult ok = limitParse(b, R"(["abc","ab",""])");
++  expectOk(ok);
++  JSONTEST_ASSERT_STRING_EQUAL("abc", ok.root[0].asString());
++}
++
++// covers: R4, R5
++JSONTEST_FIXTURE_LOCAL(StringLimitTest, lengthIsDecodedUtf8Bytes) {
++  // "é" : 8 source bytes, decodes to 2 bytes.
++  const std::string escE = "\"" + uEsc("00e9") + "\"";
++  // raw UTF-8 e-acute in quotes: 4 source bytes, 2 decoded bytes.
++  const std::string rawE = "\"" + rawEAcute() + "\"";
++  // "😀" : 14 source bytes, decodes to 4 bytes.
++  const std::string emoji = "\"" + uEsc("d83d") + uEsc("de00") + "\"";
++  {
++    Json::CharReaderBuilder b;
++    b["maxStringLength"] = 1;
++    expectOk(limitParse(b, R"("\n")"));
++    expectOk(limitParse(b, R"("\\")"));
++    expectFailAt(limitParse(b, escE), 0, 8);
++    expectFailAt(limitParse(b, rawE), 0, 4);
++  }
++  {
++    Json::CharReaderBuilder b;
++    b["maxStringLength"] = 2;
++    expectOk(limitParse(b, escE));
++    expectOk(limitParse(b, rawE));
++    expectOk(limitParse(b, R"("\n\t")"));
++  }
++  {
++    Json::CharReaderBuilder b;
++    b["maxStringLength"] = 3;
++    expectFailAt(limitParse(b, emoji), 0, 14);
++  }
++  {
++    Json::CharReaderBuilder b;
++    b["maxStringLength"] = 4;
++    LimitParseResult p = limitParse(b, emoji);
++    expectOk(p);
++    JSONTEST_ASSERT_EQUAL(4u, p.root.asString().size());
++  }
++  {
++    Json::CharReaderBuilder b;
++    b["maxStringLength"] = 1;
++    expectOk(limitParse(b, R"("")"));
++    expectOk(limitParse(b, R"([""])"));
++  }
++}
++
++// covers: R4, R7, R8
++JSONTEST_FIXTURE_LOCAL(StringLimitTest, valueLimitIgnoresKeys) {
++  // {"key":"é"} ; value token spans offsets 7..15
++  const std::string doc = "{\"key\":\"" + uEsc("00e9") + "\"}";
++  {
++    Json::CharReaderBuilder b;
++    b["maxStringLength"] = 2;
++    LimitParseResult p = limitParse(b, doc);
++    expectOk(p);
++    JSONTEST_ASSERT_STRING_EQUAL(rawEAcute(), p.root["key"].asString());
++  }
++  {
++    Json::CharReaderBuilder b;
++    b["maxStringLength"] = 1;
++    expectFailAt(limitParse(b, doc), 7, 15);
++  }
++  {
++    Json::CharReaderBuilder b;
++    b["maxStringLength"] = 2;
++    b["maxKeyLength"] = 0;
++    LimitParseResult p = limitParse(b, R"({"longkey":"ab"})");
++    expectOk(p);
++    JSONTEST_ASSERT_STRING_EQUAL("ab", p.root["longkey"].asString());
++  }
++}
++
++// covers: R6, R7, R8
++JSONTEST_FIXTURE_LOCAL(StringLimitTest, keyLimitIgnoresValues) {
++  Json::CharReaderBuilder b;
++  b["maxKeyLength"] = 4;
++  expectFailAt(limitParse(b, R"({"name":"a very long value","address":1})"),
++               28, 37);
++  LimitParseResult p = limitParse(b, R"({"name":"a very long value"})");
++  expectOk(p);
++  JSONTEST_ASSERT_STRING_EQUAL("a very long value", p.root["name"].asString());
++
++  Json::CharReaderBuilder b2;
++  b2["maxKeyLength"] = 2;
++  expectOk(limitParse(b2, R"({"ab":"longvalue","":["longer value"]})"));
++}
++
++// covers: R5, R8
++JSONTEST_FIXTURE_LOCAL(StringLimitTest, nestedAndRootValues) {
++  Json::CharReaderBuilder b;
++  b["maxStringLength"] = 2;
++  expectFailAt(limitParse(b, R"("abc")"), 0, 5);
++  // {"a":[{"b":"xyz"}]}
++  // 0123456789012345678
++  expectFailAt(limitParse(b, R"({"a":[{"b":"xyz"}]})"), 11, 16);
++  expectFailAt(limitParse(b, R"([[["ok"],["abc"]]])"), 10, 15);
++  expectOk(limitParse(b, R"({"a":[{"b":"xy"}],"c":[[["z"]]]})"));
++}
++
++// covers: R6, R8
++JSONTEST_FIXTURE_LOCAL(StringLimitTest, nestedKeys) {
++  Json::CharReaderBuilder b;
++  b["maxKeyLength"] = 3;
++  expectFailAt(limitParse(b, R"([{"ok":{"toolong":1}}])"), 8, 17);
++  expectOk(limitParse(b, R"([{"ok":{"abc":"longer string value"}}])"));
++  // Escaped key "éé": 14 source bytes (offsets 1..15), decodes to
++  // 4 bytes.
++  const std::string doc = "{\"" + uEsc("00e9") + uEsc("00e9") + "\":1}";
++  expectFailAt(limitParse(b, doc), 1, 15);
++  expectOk(limitParse(b, R"({"a\n":1})"));
++}
++
++// covers: R5, R6, R8
++JSONTEST_FIXTURE_LOCAL(StringLimitTest, singleQuotedStringsAndKeys) {
++  Json::CharReaderBuilder b;
++  b["allowSingleQuotes"] = true;
++  b["maxStringLength"] = 2;
++  b["maxKeyLength"] = 2;
++  expectFailAt(limitParse(b, "['abc']"), 1, 6);
++  expectOk(limitParse(b, "['ab']"));
++  expectFailAt(limitParse(b, "{'abc':1}"), 1, 6);
++  expectOk(limitParse(b, "{'ab':'cd'}"));
++  // 'é' decodes to 2 bytes: within the limit of 2.
++  expectOk(limitParse(b, "['" + uEsc("00e9") + "']"));
++}
++
++// covers: R6, R8
++JSONTEST_FIXTURE_LOCAL(StringLimitTest, numericKeys) {
++  Json::CharReaderBuilder b;
++  b["allowNumericKeys"] = true;
++  b["maxKeyLength"] = 4;
++  expectFailAt(limitParse(b, "{12345:1}"), 1, 6);
++  LimitParseResult p = limitParse(b, "{1234:1}");
++  expectOk(p);
++  JSONTEST_ASSERT_EQUAL(1, p.root["1234"].asInt());
++}
++
++// covers: R9, R8
++JSONTEST_FIXTURE_LOCAL(StringLimitTest, firstViolationInDocumentOrder) {
++  Json::CharReaderBuilder b;
++  b["maxStringLength"] = 3;
++  b["maxKeyLength"] = 3;
++  expectFailAt(limitParse(b, R"({"longkey":"longvalue"})"), 1, 10);
++  expectFailAt(limitParse(b, R"({"a":"longvalue","longkey":1})"), 5, 16);
++  expectFailAt(limitParse(b, R"(["abcd",{"efghi":1}])"), 1, 7);
++}
++
++// covers: R9, R8
++JSONTEST_FIXTURE_LOCAL(StringLimitTest, keyCheckedBeforeColonDupAndValue) {
++  Json::CharReaderBuilder b;
++  b["maxKeyLength"] = 3;
++  b["rejectDupKeys"] = true;
++  // Missing ':' after an over-long key: the key is reported.
++  expectFailAt(limitParse(b, R"({"abcd" 1})"), 1, 7);
++  // Missing value after an over-long key: the key is reported.
++  expectFailAt(limitParse(b, R"({"abcd":})"), 1, 7);
++  expectFailAt(limitParse(b, R"({"abcd":tru})"), 1, 7);
++  // Duplicate over-long keys: the first occurrence is reported.
++  expectFailAt(limitParse(b, R"({"abcd":1,"abcd":2})"), 1, 7);
++}
++
++// covers: R9
++JSONTEST_FIXTURE_LOCAL(StringLimitTest, earlierSyntaxErrorUnchanged) {
++  Json::CharReaderBuilder limited;
++  limited["maxStringLength"] = 2;
++  limited["maxKeyLength"] = 2;
++  Json::CharReaderBuilder plain;
++  const std::vector<std::string> docs = {R"([1,,"abcdef"])",
++                                         R"({"a" 1,"abcdef":"ghijkl"})",
++                                         R"([tru,"abcdef"])"};
++  for (const auto& doc : docs) {
++    LimitParseResult a = limitParse(limited, doc);
++    LimitParseResult c = limitParse(plain, doc);
++    JSONTEST_ASSERT(!a.ok);
++    JSONTEST_ASSERT(!c.ok);
++    JSONTEST_ASSERT(!a.structured.empty());
++    JSONTEST_ASSERT(!c.structured.empty());
++    if (!a.structured.empty() && !c.structured.empty()) {
++      JSONTEST_ASSERT_EQUAL(c.structured[0].offset_start,
++                            a.structured[0].offset_start);
++      JSONTEST_ASSERT_EQUAL(c.structured[0].offset_limit,
++                            a.structured[0].offset_limit);
++      JSONTEST_ASSERT_STRING_EQUAL(c.structured[0].message,
++                                   a.structured[0].message);
++    }
++  }
++}
++
++// covers: R10
++JSONTEST_FIXTURE_LOCAL(StringLimitTest, conformingDocumentUnchanged) {
++  const std::string doc =
++      R"({"name":"abc","list":["x","yz",{"k":"v"},""],"n":1.5,"t":true,)"
++      R"("nul":null,"neg":-7})";
++  Json::CharReaderBuilder limited;
++  limited["maxStringLength"] = 3;
++  limited["maxKeyLength"] = 4;
++  Json::CharReaderBuilder plain;
++  LimitParseResult a = limitParse(limited, doc);
++  LimitParseResult c = limitParse(plain, doc);
++  JSONTEST_ASSERT(c.ok);
++  JSONTEST_ASSERT(a.ok);
++  JSONTEST_ASSERT(a.structured.empty());
++  JSONTEST_ASSERT(a.errs.empty());
++  JSONTEST_ASSERT(a.root == c.root);
++  JSONTEST_ASSERT_STRING_EQUAL("yz", a.root["list"][1].asString());
++}
++
++// covers: R11, R8
++JSONTEST_FIXTURE_LOCAL(StringLimitTest, readerReuseResetsLimitState) {
++  Json::CharReaderBuilder b;
++  b["maxStringLength"] = 3;
++  b["maxKeyLength"] = 3;
++  std::unique_ptr<Json::CharReader> r(b.newCharReader());
++  const std::string bad = R"({"abcd":"x"})";
++  const std::string good = R"({"abc":"xyz"})";
++  Json::Value root;
++  Json::String errs;
++  JSONTEST_ASSERT(!r->parse(bad.data(), bad.data() + bad.size(), &root, &errs));
++  JSONTEST_ASSERT(!errs.empty());
++  JSONTEST_ASSERT(!r->getStructuredErrors().empty());
++
++  Json::Value root2;
++  JSONTEST_ASSERT(
++      r->parse(good.data(), good.data() + good.size(), &root2, nullptr));
++  JSONTEST_ASSERT(r->getStructuredErrors().empty());
++  JSONTEST_ASSERT_STRING_EQUAL("xyz", root2["abc"].asString());
++
++  // Failing again with a null errs pointer still reports structured errors.
++  const std::string bad2 = R"(["abcd"])";
++  Json::Value root3;
++  JSONTEST_ASSERT(
++      !r->parse(bad2.data(), bad2.data() + bad2.size(), &root3, nullptr));
++  auto se = r->getStructuredErrors();
++  JSONTEST_ASSERT(!se.empty());
++  if (!se.empty()) {
++    JSONTEST_ASSERT_EQUAL(1, se[0].offset_start);
++    JSONTEST_ASSERT_EQUAL(7, se[0].offset_limit);
++  }
++}
++
++// covers: R12
++JSONTEST_FIXTURE_LOCAL(StringLimitTest, deprecatedReaderUnaffected) {
++  Json::Reader reader;
++  Json::Value root;
++  const std::string doc =
++      R"({"averyveryverylongkey":"averyveryveryverylongvalue"})";
++  JSONTEST_ASSERT(reader.parse(doc, root));
++  JSONTEST_ASSERT(reader.good());
++  JSONTEST_ASSERT_STRING_EQUAL("averyveryveryverylongvalue",
++                               root["averyveryverylongkey"].asString());
++}
++
++int main(int argc, const char* argv[]) {
++  JsonTest::Runner runner;
++  for (auto& local : local_) {
++    runner.add(local);
++  }
++  return runner.runCommandLine(argc, argv);
++}

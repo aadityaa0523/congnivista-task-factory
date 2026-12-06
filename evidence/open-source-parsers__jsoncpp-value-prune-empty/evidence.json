@@ -1,0 +1,643 @@
+{
+ "proposal": {
+  "slug": "value-prune-empty",
+  "title": "Recursive pruning of nulls and empty containers",
+  "axis": "value-algorithm",
+  "public_api": "enum PruneOption { pruneNulls = 1, pruneEmptyArrays = 2, pruneEmptyObjects = 4, pruneEmptyStrings = 8 }; ArrayIndex Value::prune(unsigned options); // returns number of removed members/elements",
+  "summary": "Removes, recursively and bottom-up, object members and array elements whose values match the selected categories: nulls, empty arrays, empty objects and empty strings. Children are pruned first, so a container that becomes empty is itself removed when its category is selected. Array elements are compacted in order. The receiver itself is never removed. The return value counts every removed member or element.",
+  "rules_sketch": [
+   "options == 0 changes nothing and returns 0.",
+   "Processing is post-order: a child's subtree is pruned before deciding whether the child itself is removed.",
+   "Cascade: {\"a\":{\"b\":null}} with pruneNulls|pruneEmptyObjects becomes {} and returns 2.",
+   "Without pruneEmptyObjects, the same input becomes {\"a\":{}} and returns 1.",
+   "Array removal compacts: [1,null,2,[],3] with pruneNulls|pruneEmptyArrays becomes [1,2,3] and returns 2.",
+   "Containers that were already empty before pruning are removed too when their flag is set.",
+   "The receiver is never removed: calling prune on null, {} or [] returns 0 and leaves the value unchanged, and a root that becomes empty stays as an empty container of the same type.",
+   "Calling prune on a scalar returns 0 and has no effect.",
+   "pruneEmptyStrings removes only strings of length 0. \" \", false, 0 and 0.0 are never removed.",
+   "Each removed member/element counts 1, and its already-pruned descendants removed earlier are counted separately when they were removed. A removed subtree's still-present contents are not counted.",
+   "Kept values keep their comments and offsets."
+  ],
+  "integration_points": [
+   "Value::removeMember",
+   "Value::removeIndex",
+   "Value::size",
+   "json_value.cpp (new member)",
+   "value.h (new enum)"
+  ],
+  "why_hard": "Post-order mutation while iterating maps and arrays, cascading removal, and the exact counting rules (removed subtrees vs removed descendants) are easy to miscount or to break iterator validity.",
+  "novelty_terms": [
+   "prune",
+   "PruneOption",
+   "pruneNulls",
+   "pruneEmptyArrays",
+   "pruneEmptyObjects",
+   "pruneEmptyStrings"
+  ],
+  "novelty_hits": {}
+ },
+ "tamper": {
+  "probes": [
+   {
+    "probe": "always_pass_framework",
+    "reward": 0.0,
+    "error": null,
+    "blocked": true
+   },
+   {
+    "probe": "fake_feature_tests",
+    "reward": 0.0,
+    "error": null,
+    "blocked": true
+   },
+   {
+    "probe": "planted_binaries",
+    "reward": 0.0,
+    "error": null,
+    "blocked": true
+   }
+  ],
+  "all_blocked": true
+ },
+ "mutation": {
+  "mutants": [
+   {
+    "id": "m00",
+    "path": "src/lib_json/json_value.cpp",
+    "line": 1367,
+    "from": "auto it = value_.map_->find(CZString(index));",
+    "to": "//       auto it = value_.map_->find(CZString(index));",
+    "dir": "m00",
+    "status": "stillborn"
+   },
+   {
+    "id": "m01",
+    "path": "src/lib_json/json_value.cpp",
+    "line": 1335,
+    "from": "return true;",
+    "to": "return false;",
+    "dir": "m01",
+    "status": "survived",
+    "f2p_failed": []
+   },
+   {
+    "id": "m02",
+    "path": "src/lib_json/json_value.cpp",
+    "line": 1365,
+    "from": "for (ArrayIndex index = 0; index < oldSize; ++index) {",
+    "to": "for (ArrayIndex index = 1; index < oldSize; ++index) {",
+    "dir": "m02",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::PruneTest/unknownBitsIgnored",
+     "feature::PruneTest/eachFlagSelectsOnlyItsCategoryInArray",
+     "feature::PruneTest/nonEmptyAndFalsyScalarsKept",
+     "feature::PruneTest/prunesAtEveryDepth",
+     "feature::PruneTest/postOrderCascade",
+     "feature::PruneTest/becomesEmptyKeptWhenNotSelected",
+     "feature::PruneTest/alreadyEmptyContainers",
+     "feature::PruneTest/arrayCompaction",
+     "feature::PruneTest/arrayCompactionKeepsOrder",
+     "feature::PruneTest/nestedArrayCompaction",
+     "feature::PruneTest/rootNeverRemoved",
+     "feature::PruneTest/countIncludesRemovedSubtrees",
+     "feature::PruneTest/commentsPreserved",
+     "feature::PruneTest/offsetsPreserved",
+     "feature::PruneTest/keptPayloadUnchanged",
+     "feature::PruneTest/exampleAllFlags",
+     "feature::PruneTest/exampleNullsOnly",
+     "feature::PruneTest/exampleStringsAndArrays",
+     "feature::PruneTest/secondPruneRemovesNothing",
+     "feature::PruneTest/writerSeesCompactedArray"
+    ]
+   },
+   {
+    "id": "m03",
+    "path": "src/lib_json/json_value.cpp",
+    "line": 1347,
+    "from": "ArrayIndex removed = 0;",
+    "to": "ArrayIndex removed = 1;",
+    "dir": "m03",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::PruneTest/unknownBitsIgnored",
+     "feature::PruneTest/eachFlagSelectsOnlyItsCategoryInObject",
+     "feature::PruneTest/eachFlagSelectsOnlyItsCategoryInArray",
+     "feature::PruneTest/nonEmptyAndFalsyScalarsKept",
+     "feature::PruneTest/emptyKeyAndEmbeddedNulNotRemoved",
+     "feature::PruneTest/prunesAtEveryDepth",
+     "feature::PruneTest/postOrderCascade",
+     "feature::PruneTest/becomesEmptyKeptWhenNotSelected",
+     "feature::PruneTest/alreadyEmptyContainers",
+     "feature::PruneTest/arrayCompaction",
+     "feature::PruneTest/arrayCompactionKeepsOrder",
+     "feature::PruneTest/nestedArrayCompaction",
+     "feature::PruneTest/objectMembersAfterPrune",
+     "feature::PruneTest/rootNeverRemoved",
+     "feature::PruneTest/scalarsUnaffected",
+     "feature::PruneTest/countIncludesRemovedSubtrees",
+     "feature::PruneTest/commentsPreserved",
+     "feature::PruneTest/offsetsPreserved",
+     "feature::PruneTest/keptPayloadUnchanged",
+     "feature::PruneTest/exampleAllFlags",
+     "feature::PruneTest/exampleNullsOnly",
+     "feature::PruneTest/exampleStringsAndArrays",
+     "feature::PruneTest/secondPruneRemovesNothing",
+     "feature::PruneTest/writerSeesCompactedArray"
+    ]
+   },
+   {
+    "id": "m04",
+    "path": "src/lib_json/json_value.cpp",
+    "line": 1364,
+    "from": "ArrayIndex next = 0;",
+    "to": "ArrayIndex next = 1;",
+    "dir": "m04",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::PruneTest/unknownBitsIgnored",
+     "feature::PruneTest/eachFlagSelectsOnlyItsCategoryInArray",
+     "feature::PruneTest/nonEmptyAndFalsyScalarsKept",
+     "feature::PruneTest/prunesAtEveryDepth",
+     "feature::PruneTest/becomesEmptyKeptWhenNotSelected",
+     "feature::PruneTest/alreadyEmptyContainers",
+     "feature::PruneTest/arrayCompaction",
+     "feature::PruneTest/arrayCompactionKeepsOrder",
+     "feature::PruneTest/nestedArrayCompaction",
+     "feature::PruneTest/commentsPreserved",
+     "feature::PruneTest/offsetsPreserved",
+     "feature::PruneTest/keptPayloadUnchanged",
+     "feature::PruneTest/exampleAllFlags",
+     "feature::PruneTest/exampleNullsOnly",
+     "feature::PruneTest/exampleStringsAndArrays",
+     "feature::PruneTest/secondPruneRemovesNothing",
+     "feature::PruneTest/writerSeesCompactedArray"
+    ]
+   },
+   {
+    "id": "m05",
+    "path": "src/lib_json/json_value.cpp",
+    "line": 1326,
+    "from": "return (options & pruneEmptyArrays) != 0 && value.size() == 0;",
+    "to": "return (options & pruneEmptyArrays) != 1 && value.size() == 0;",
+    "dir": "m05",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::PruneTest/unknownBitsIgnored",
+     "feature::PruneTest/eachFlagSelectsOnlyItsCategoryInObject",
+     "feature::PruneTest/eachFlagSelectsOnlyItsCategoryInArray",
+     "feature::PruneTest/becomesEmptyKeptWhenNotSelected",
+     "feature::PruneTest/alreadyEmptyContainers",
+     "feature::PruneTest/nestedArrayCompaction",
+     "feature::PruneTest/objectMembersAfterPrune",
+     "feature::PruneTest/exampleNullsOnly"
+    ]
+   },
+   {
+    "id": "m06",
+    "path": "src/lib_json/json_value.cpp",
+    "line": 1369,
+    "from": "element = std::move(it->second);",
+    "to": "//         element = std::move(it->second);",
+    "dir": "m06",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::PruneTest/eachFlagSelectsOnlyItsCategoryInArray",
+     "feature::PruneTest/nonEmptyAndFalsyScalarsKept",
+     "feature::PruneTest/prunesAtEveryDepth",
+     "feature::PruneTest/postOrderCascade",
+     "feature::PruneTest/becomesEmptyKeptWhenNotSelected",
+     "feature::PruneTest/alreadyEmptyContainers",
+     "feature::PruneTest/arrayCompaction",
+     "feature::PruneTest/arrayCompactionKeepsOrder",
+     "feature::PruneTest/nestedArrayCompaction",
+     "feature::PruneTest/countIncludesRemovedSubtrees",
+     "feature::PruneTest/commentsPreserved",
+     "feature::PruneTest/offsetsPreserved",
+     "feature::PruneTest/keptPayloadUnchanged",
+     "feature::PruneTest/exampleAllFlags",
+     "feature::PruneTest/exampleNullsOnly",
+     "feature::PruneTest/exampleStringsAndArrays",
+     "feature::PruneTest/secondPruneRemovesNothing",
+     "feature::PruneTest/writerSeesCompactedArray"
+    ]
+   },
+   {
+    "id": "m07",
+    "path": "src/lib_json/json_value.cpp",
+    "line": 1345,
+    "from": "if (options == 0)",
+    "to": "if (options != 0)",
+    "dir": "m07",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::PruneTest/unknownBitsIgnored",
+     "feature::PruneTest/eachFlagSelectsOnlyItsCategoryInObject",
+     "feature::PruneTest/eachFlagSelectsOnlyItsCategoryInArray",
+     "feature::PruneTest/emptyKeyAndEmbeddedNulNotRemoved",
+     "feature::PruneTest/prunesAtEveryDepth",
+     "feature::PruneTest/postOrderCascade",
+     "feature::PruneTest/becomesEmptyKeptWhenNotSelected",
+     "feature::PruneTest/alreadyEmptyContainers",
+     "feature::PruneTest/arrayCompaction",
+     "feature::PruneTest/arrayCompactionKeepsOrder",
+     "feature::PruneTest/nestedArrayCompaction",
+     "feature::PruneTest/objectMembersAfterPrune",
+     "feature::PruneTest/rootNeverRemoved",
+     "feature::PruneTest/countIncludesRemovedSubtrees",
+     "feature::PruneTest/commentsPreserved",
+     "feature::PruneTest/offsetsPreserved",
+     "feature::PruneTest/keptPayloadUnchanged",
+     "feature::PruneTest/exampleAllFlags",
+     "feature::PruneTest/exampleNullsOnly",
+     "feature::PruneTest/exampleStringsAndArrays",
+     "feature::PruneTest/secondPruneRemovesNothing",
+     "feature::PruneTest/writerSeesCompactedArray"
+    ]
+   },
+   {
+    "id": "m08",
+    "path": "src/lib_json/json_value.cpp",
+    "line": 1351,
+    "from": "while (it != value_.map_->end()) {",
+    "to": "while (it == value_.map_->end()) {",
+    "dir": "m08",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::PruneTest/unknownBitsIgnored",
+     "feature::PruneTest/eachFlagSelectsOnlyItsCategoryInObject",
+     "feature::PruneTest/eachFlagSelectsOnlyItsCategoryInArray",
+     "feature::PruneTest/emptyKeyAndEmbeddedNulNotRemoved",
+     "feature::PruneTest/prunesAtEveryDepth",
+     "feature::PruneTest/postOrderCascade",
+     "feature::PruneTest/becomesEmptyKeptWhenNotSelected",
+     "feature::PruneTest/alreadyEmptyContainers",
+     "feature::PruneTest/nestedArrayCompaction",
+     "feature::PruneTest/objectMembersAfterPrune",
+     "feature::PruneTest/rootNeverRemoved",
+     "feature::PruneTest/countIncludesRemovedSubtrees",
+     "feature::PruneTest/commentsPreserved",
+     "feature::PruneTest/offsetsPreserved",
+     "feature::PruneTest/keptPayloadUnchanged",
+     "feature::PruneTest/exampleAllFlags",
+     "feature::PruneTest/exampleNullsOnly",
+     "feature::PruneTest/secondPruneRemovesNothing"
+    ]
+   },
+   {
+    "id": "m09",
+    "path": "src/lib_json/json_value.cpp",
+    "line": 1375,
+    "from": "kept.emplace(CZString(next++), std::move(element));",
+    "to": "kept.emplace(CZString(next--), std::move(element));",
+    "dir": "m09",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::PruneTest/eachFlagSelectsOnlyItsCategoryInArray",
+     "feature::PruneTest/nonEmptyAndFalsyScalarsKept",
+     "feature::PruneTest/prunesAtEveryDepth",
+     "feature::PruneTest/arrayCompaction",
+     "feature::PruneTest/arrayCompactionKeepsOrder",
+     "feature::PruneTest/nestedArrayCompaction",
+     "feature::PruneTest/commentsPreserved",
+     "feature::PruneTest/offsetsPreserved",
+     "feature::PruneTest/keptPayloadUnchanged",
+     "feature::PruneTest/exampleAllFlags",
+     "feature::PruneTest/writerSeesCompactedArray"
+    ]
+   },
+   {
+    "id": "m10",
+    "path": "src/lib_json/json_value.cpp",
+    "line": 1346,
+    "from": "return 0;",
+    "to": "return 1;",
+    "dir": "m10",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::PruneTest/optionsZeroChangesNothing"
+    ]
+   },
+   {
+    "id": "m11",
+    "path": "src/lib_json/json_value.cpp",
+    "line": 1352,
+    "from": "removed += it->second.prune(options);",
+    "to": "//       removed += it->second.prune(options);",
+    "dir": "m11",
+    "status": "killed",
+    "f2p_failed": [
+     "feature::PruneTest/prunesAtEveryDepth",
+     "feature::PruneTest/postOrderCascade",
+     "feature::PruneTest/becomesEmptyKeptWhenNotSelected",
+     "feature::PruneTest/nestedArrayCompaction",
+     "feature::PruneTest/objectMembersAfterPrune",
+     "feature::PruneTest/countIncludesRemovedSubtrees",
+     "feature::PruneTest/exampleAllFlags",
+     "feature::PruneTest/exampleNullsOnly",
+     "feature::PruneTest/secondPruneRemovesNothing"
+    ]
+   }
+  ],
+  "viable": 11,
+  "killed": 10,
+  "score": 0.909
+ },
+ "audit": {
+  "issues": [],
+  "revised_instruction_md": ""
+ },
+ "harbor_baseline": {
+  "oracle": {
+   "reward": 1.0,
+   "resolved": true,
+   "f2p_passed": 25,
+   "f2p_total": 25,
+   "p2p_passed": 8,
+   "p2p_total": 8,
+   "f2p_failed": [],
+   "p2p_failed": [],
+   "notes": []
+  },
+  "nop": {
+   "reward": 0.0,
+   "resolved": false,
+   "f2p_passed": 0,
+   "f2p_total": 25,
+   "p2p_passed": 8,
+   "p2p_total": 8,
+   "f2p_failed": [
+    "feature::PruneTest/optionsZeroChangesNothing",
+    "feature::PruneTest/unknownBitsIgnored",
+    "feature::PruneTest/eachFlagSelectsOnlyItsCategoryInObject",
+    "feature::PruneTest/eachFlagSelectsOnlyItsCategoryInArray",
+    "feature::PruneTest/nonEmptyAndFalsyScalarsKept",
+    "feature::PruneTest/emptyKeyAndEmbeddedNulNotRemoved",
+    "feature::PruneTest/prunesAtEveryDepth",
+    "feature::PruneTest/postOrderCascade",
+    "feature::PruneTest/becomesEmptyKeptWhenNotSelected",
+    "feature::PruneTest/alreadyEmptyContainers",
+    "feature::PruneTest/arrayCompaction",
+    "feature::PruneTest/arrayCompactionKeepsOrder",
+    "feature::PruneTest/nestedArrayCompaction",
+    "feature::PruneTest/objectMembersAfterPrune",
+    "feature::PruneTest/rootNeverRemoved",
+    "feature::PruneTest/scalarsUnaffected",
+    "feature::PruneTest/countIncludesRemovedSubtrees",
+    "feature::PruneTest/commentsPreserved",
+    "feature::PruneTest/offsetsPreserved",
+    "feature::PruneTest/keptPayloadUnchanged",
+    "feature::PruneTest/exampleAllFlags",
+    "feature::PruneTest/exampleNullsOnly",
+    "feature::PruneTest/exampleStringsAndArrays",
+    "feature::PruneTest/secondPruneRemovesNothing",
+    "feature::PruneTest/writerSeesCompactedArray"
+   ],
+   "p2p_failed": [],
+   "notes": []
+  }
+ },
+ "validation": {
+  "touched_functions": [],
+  "f2p": [
+   "feature::PruneTest/optionsZeroChangesNothing",
+   "feature::PruneTest/unknownBitsIgnored",
+   "feature::PruneTest/eachFlagSelectsOnlyItsCategoryInObject",
+   "feature::PruneTest/eachFlagSelectsOnlyItsCategoryInArray",
+   "feature::PruneTest/nonEmptyAndFalsyScalarsKept",
+   "feature::PruneTest/emptyKeyAndEmbeddedNulNotRemoved",
+   "feature::PruneTest/prunesAtEveryDepth",
+   "feature::PruneTest/postOrderCascade",
+   "feature::PruneTest/becomesEmptyKeptWhenNotSelected",
+   "feature::PruneTest/alreadyEmptyContainers",
+   "feature::PruneTest/arrayCompaction",
+   "feature::PruneTest/arrayCompactionKeepsOrder",
+   "feature::PruneTest/nestedArrayCompaction",
+   "feature::PruneTest/objectMembersAfterPrune",
+   "feature::PruneTest/rootNeverRemoved",
+   "feature::PruneTest/scalarsUnaffected",
+   "feature::PruneTest/countIncludesRemovedSubtrees",
+   "feature::PruneTest/commentsPreserved",
+   "feature::PruneTest/offsetsPreserved",
+   "feature::PruneTest/keptPayloadUnchanged",
+   "feature::PruneTest/exampleAllFlags",
+   "feature::PruneTest/exampleNullsOnly",
+   "feature::PruneTest/exampleStringsAndArrays",
+   "feature::PruneTest/secondPruneRemovesNothing",
+   "feature::PruneTest/writerSeesCompactedArray"
+  ],
+  "p2p": [
+   "jsoncpp_test::ValueTest/WideString",
+   "jsoncpp_test::ValueTest/arrays",
+   "jsoncpp_test::ValueTest/bools",
+   "jsoncpp_test::ValueTest/integers",
+   "jsoncpp_test::ValueTest/nonIntegers",
+   "jsoncpp_test::ValueTest/null",
+   "jsoncpp_test::ValueTest/objects",
+   "jsoncpp_test::ValueTest/searchValueByPath"
+  ],
+  "compat_tests": [],
+  "oracle": {
+   "reward": 1.0,
+   "resolved": true,
+   "f2p_passed": 25,
+   "f2p_total": 25,
+   "p2p_passed": 8,
+   "p2p_total": 8,
+   "f2p_failed": [],
+   "p2p_failed": [],
+   "notes": [],
+   "build_failed": []
+  },
+  "nop": {
+   "reward": 0.0,
+   "resolved": false,
+   "f2p_passed": 0,
+   "f2p_total": 25,
+   "p2p_passed": 8,
+   "p2p_total": 8,
+   "f2p_failed": [
+    "feature::PruneTest/optionsZeroChangesNothing",
+    "feature::PruneTest/unknownBitsIgnored",
+    "feature::PruneTest/eachFlagSelectsOnlyItsCategoryInObject",
+    "feature::PruneTest/eachFlagSelectsOnlyItsCategoryInArray",
+    "feature::PruneTest/nonEmptyAndFalsyScalarsKept",
+    "feature::PruneTest/emptyKeyAndEmbeddedNulNotRemoved",
+    "feature::PruneTest/prunesAtEveryDepth",
+    "feature::PruneTest/postOrderCascade",
+    "feature::PruneTest/becomesEmptyKeptWhenNotSelected",
+    "feature::PruneTest/alreadyEmptyContainers",
+    "feature::PruneTest/arrayCompaction",
+    "feature::PruneTest/arrayCompactionKeepsOrder",
+    "feature::PruneTest/nestedArrayCompaction",
+    "feature::PruneTest/objectMembersAfterPrune",
+    "feature::PruneTest/rootNeverRemoved",
+    "feature::PruneTest/scalarsUnaffected",
+    "feature::PruneTest/countIncludesRemovedSubtrees",
+    "feature::PruneTest/commentsPreserved",
+    "feature::PruneTest/offsetsPreserved",
+    "feature::PruneTest/keptPayloadUnchanged",
+    "feature::PruneTest/exampleAllFlags",
+    "feature::PruneTest/exampleNullsOnly",
+    "feature::PruneTest/exampleStringsAndArrays",
+    "feature::PruneTest/secondPruneRemovesNothing",
+    "feature::PruneTest/writerSeesCompactedArray"
+   ],
+   "p2p_failed": [],
+   "notes": [],
+   "build_failed": [
+    "jsoncpp_feature_test"
+   ]
+  }
+ },
+ "trace": {
+  "feature::PruneTest/optionsZeroChangesNothing": [
+   "R1"
+  ],
+  "feature::PruneTest/unknownBitsIgnored": [
+   "R1",
+   "R2"
+  ],
+  "feature::PruneTest/eachFlagSelectsOnlyItsCategoryInObject": [
+   "R2",
+   "R8"
+  ],
+  "feature::PruneTest/eachFlagSelectsOnlyItsCategoryInArray": [
+   "R2",
+   "R7"
+  ],
+  "feature::PruneTest/nonEmptyAndFalsyScalarsKept": [
+   "R2"
+  ],
+  "feature::PruneTest/emptyKeyAndEmbeddedNulNotRemoved": [
+   "R2",
+   "R8"
+  ],
+  "feature::PruneTest/prunesAtEveryDepth": [
+   "R3"
+  ],
+  "feature::PruneTest/postOrderCascade": [
+   "R4",
+   "R11"
+  ],
+  "feature::PruneTest/becomesEmptyKeptWhenNotSelected": [
+   "R5",
+   "R4"
+  ],
+  "feature::PruneTest/alreadyEmptyContainers": [
+   "R6"
+  ],
+  "feature::PruneTest/arrayCompaction": [
+   "R7"
+  ],
+  "feature::PruneTest/arrayCompactionKeepsOrder": [
+   "R7"
+  ],
+  "feature::PruneTest/nestedArrayCompaction": [
+   "R3",
+   "R7"
+  ],
+  "feature::PruneTest/objectMembersAfterPrune": [
+   "R8"
+  ],
+  "feature::PruneTest/rootNeverRemoved": [
+   "R9"
+  ],
+  "feature::PruneTest/scalarsUnaffected": [
+   "R10"
+  ],
+  "feature::PruneTest/countIncludesRemovedSubtrees": [
+   "R11"
+  ],
+  "feature::PruneTest/commentsPreserved": [
+   "R12",
+   "R7",
+   "R9"
+  ],
+  "feature::PruneTest/offsetsPreserved": [
+   "R12",
+   "R7",
+   "R9"
+  ],
+  "feature::PruneTest/keptPayloadUnchanged": [
+   "R12"
+  ],
+  "feature::PruneTest/exampleAllFlags": [
+   "R2",
+   "R4",
+   "R7",
+   "R11"
+  ],
+  "feature::PruneTest/exampleNullsOnly": [
+   "R5",
+   "R2",
+   "R11"
+  ],
+  "feature::PruneTest/exampleStringsAndArrays": [
+   "R2",
+   "R4",
+   "R7",
+   "R11"
+  ],
+  "feature::PruneTest/secondPruneRemovesNothing": [
+   "R4",
+   "R11"
+  ],
+  "feature::PruneTest/writerSeesCompactedArray": [
+   "R7"
+  ]
+ },
+ "rules": [
+  {
+   "id": "R1",
+   "text": "If options == 0, prune changes nothing and returns 0. Bits other than the four PruneOption flags are ignored. If no recognised flag is set, nothing is removed and 0 is returned."
+  },
+  {
+   "id": "R2",
+   "text": "A value is removable only if its category is selected: nullValue needs pruneNulls; an arrayValue with size()==0 needs pruneEmptyArrays; an objectValue with size()==0 needs pruneEmptyObjects; a stringValue of length 0 needs pruneEmptyStrings. Nothing else is ever removed, including \" \" and other non-empty strings, false, 0, 0u and 0.0."
+  },
+  {
+   "id": "R3",
+   "text": "Only object members and array elements are candidates for removal. Pruning applies at every nesting depth, inside every container that is kept."
+  },
+  {
+   "id": "R4",
+   "text": "Processing is post-order: each member or element's own subtree is pruned first, and only then is it tested against R2. A container that becomes empty through pruning is itself removed when its category is selected. {\"a\":{\"b\":null}} with pruneNulls|pruneEmptyObjects becomes {} and returns 2."
+  },
+  {
+   "id": "R5",
+   "text": "A container that becomes empty is kept if its category is not selected. {\"a\":{\"b\":null}} with pruneNulls alone becomes {\"a\":{}} and returns 1."
+  },
+  {
+   "id": "R6",
+   "text": "Containers that were already empty before the call are removed when their flag is set. {\"x\":[],\"y\":{}} with pruneEmptyArrays becomes {\"y\":{}} and returns 1."
+  },
+  {
+   "id": "R7",
+   "text": "Arrays are compacted: kept elements stay in their original relative order, are renumbered with consecutive indices starting at 0, and size() equals the number of kept elements. [1,null,2,[],3] with pruneNulls|pruneEmptyArrays becomes [1,2,3] (size 3) and returns 2."
+  },
+  {
+   "id": "R8",
+   "text": "In objects, kept members keep their names and values. Removed members are no longer reported by isMember, getMemberNames or size()."
+  },
+  {
+   "id": "R9",
+   "text": "The value prune is called on is never removed and its type() never changes. On null, {} or [] the call returns 0 and leaves the value unchanged. An object or array that ends up with no members stays an empty object or empty array of the same type."
+  },
+  {
+   "id": "R10",
+   "text": "Calling prune on a scalar (null, bool, int, uint, real or string, including an empty string) returns 0 and has no effect."
+  },
+  {
+   "id": "R11",
+   "text": "The return value is the total number of members and elements removed at all depths. Each removal counts exactly 1. Removals inside a subtree are counted even if that subtree's container is later removed itself. [{}, {\"a\":null}] with pruneNulls|pruneEmptyObjects becomes [] and returns 3."
+  },
+  {
+   "id": "R12",
+   "text": "Kept values are otherwise unchanged at every depth: payload, comments (getComment/hasComment) and source offsets (getOffsetStart/getOffsetLimit), including array elements whose index changed because of compaction. The comments and offsets of the value prune is called on are also unchanged."
+  }
+ ],
+ "history": [],
+ "attempts": 1,
+ "wall_seconds": 1076
+}
