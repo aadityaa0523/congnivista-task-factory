@@ -16,7 +16,7 @@ Idea deck: [CONGNIVISTA_Idea_Submission.pdf](submission/deck/CONGNIVISTA_Idea_Su
 
 ## At a glance
 
-| | |
+| Result | What it means |
 |---|---|
 | **5 / 5** | feature tasks shipped, one from each part of the library, with no manual fixes |
 | **30 / 30** | Harbor trials from a fresh clone gave the expected reward (oracle 1.0, nop 0.0) |
