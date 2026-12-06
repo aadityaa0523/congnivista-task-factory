@@ -154,6 +154,8 @@ def mut(e):
     m = e["mutation"]
     return f"{m['killed']}/{m['viable'] - m.get('equivalent', 0)}"
 
+# template.pptx is the organizers' Innodata deck template, kept out of git; save it next to this file
+assert (HERE / "template.pptx").exists(), "put the Innodata IDEA SUBMISSION template here as template.pptx"
 prs = Presentation(str(HERE / "template.pptx"))
 S = prs.slides
 
