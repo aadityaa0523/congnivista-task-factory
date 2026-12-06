@@ -27,3 +27,27 @@ def audit(ledger, iid, instruction, test_code):
             "mention tests). If there are issues, return the full revised statement with those "
             "sentences added in the right rules and nothing else changed.")
     return llm.ask_json(ledger, iid, "fairness_audit", SYSTEM, user, SCHEMA, effort="high")
+
+
+EQUIV_SYSTEM = """You review surviving mutants of a C++ change. A mutant is EQUIVALENT only if no \
+input of any kind can make the mutated program behave differently from the original: same \
+outputs, return values, errors and side effects for every possible call. Be strict: if you can \
+describe any input that tells them apart, it is NOT equivalent."""
+
+EQUIV_SCHEMA = {"type": "object", "properties": {
+    "verdicts": {"type": "array", "items": {"type": "object", "properties": {
+        "id": {"type": "string"}, "equivalent": {"type": "boolean"},
+        "reason": {"type": "string", "description": "the proof, or an input that distinguishes them"}},
+        "required": ["id", "equivalent", "reason"], "additionalProperties": False}}},
+    "required": ["verdicts"], "additionalProperties": False}
+
+
+def equivalent_mutants(ledger, iid, gold, survivors):
+    """{mutant id: reason} for survivors that provably cannot change behaviour."""
+    lst = "\n".join(f"- {m['id']}: {m['path']}:{m['line']}: `{m['from']}` -> `{m['to']}`" for m in survivors)
+    user = (f"===== Reference change (unified diff) =====\n{gold}\n\n"
+            f"===== Surviving mutants (one line of the change edited) =====\n{lst}\n\n"
+            "Give a verdict for every mutant id.")
+    out = llm.ask_json(ledger, iid, "equivalent_mutants", EQUIV_SYSTEM, user, EQUIV_SCHEMA, effort="high")
+    ids = {m["id"] for m in survivors}
+    return {v["id"]: v["reason"] for v in out["verdicts"] if v["equivalent"] and v["id"] in ids}

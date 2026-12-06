@@ -24,7 +24,7 @@ def build(run_id, out=None):
         t = cost.get(iid, {})
         rows.append(f"| `{iid.split('jsoncpp-')[-1]}` | {ev['proposal']['axis']} | {len(ev['rules'])} | "
                     f"{len(v['f2p'])} | {len(v['p2p'])} | {hb['oracle'].get('reward')} / {hb['nop'].get('reward')} | "
-                    f"{ev['mutation']['killed']}/{ev['mutation']['viable']} | "
+                    f"{_mut(ev['mutation'])} | "
                     f"{'all blocked' if ev['tamper']['all_blocked'] else 'NOT blocked'} | "
                     f"{len(ev['audit']['issues'])} | {_bench(ev)} | {ev['attempts']} | ${t.get('cost_usd', 0):.2f} |")
         untested = sorted({r["id"] for r in ev["rules"]} - {r for rs in ev["trace"].values() for r in rs})
@@ -36,6 +36,9 @@ def build(run_id, out=None):
                        + f"\n- Rules covered by at least one hidden test: {len(ev['rules']) - len(untested)}/{len(ev['rules'])}"
                        + (f" (uncovered: {', '.join(untested)})" if untested else "")
                        + f"\n- Fairness audit: {len(ev['audit']['issues'])} issue(s) found and fixed in the statement"
+                       + "".join(f"\n- Equivalent mutant `{x['from']}` -> `{x['to']}` ({x['path']}:{x['line']}) "
+                                 f"excluded: {x['reason']}"
+                                 for x in ev["mutation"].get("mutants", []) if x.get("status") == "equivalent")
                        + "".join(f"\n- Repair {h['attempt']}: {h.get('diagnosis') or h.get('harden')}" for h in ev["history"])
                        + "\n")
     gate = json.loads((run_dir / "novelty_gate.json").read_text()) if (run_dir / "novelty_gate.json").exists() else []
@@ -51,9 +54,9 @@ def build(run_id, out=None):
         f"`{log['usage_log']}`.", "",
         "## Results per task", "",
         "| Task | Variation axis | Rules | Feature tests | Regression tests | Harbor oracle / nop | "
-        "Mutants caught | Cheat probes | Fairness issues fixed | Benchmark resolve@k | Attempts | Cost |",
+        "Mutants caught | Cheat probes | Fairness issues fixed | Benchmark resolve@k | Attempts | API-equivalent cost |",
         "|---|---|---:|---:|---:|---|---|---|---:|---|---:|---:|", *rows, "",
-        f"Total model cost: **${total:.2f}** for {n} valid task(s)"
+        f"Total model cost (API-equivalent; billed to a Claude plan when generated through Claude Code): **${total:.2f}** for {n} valid task(s)"
         + (f", **${total / n:.2f} per valid task**." if n else "."), "",
         "## Task details", "", *details,
         "## Failure cases", "",
@@ -68,3 +71,8 @@ def build(run_id, out=None):
     ]
     (out / "REPORT.md").write_text("\n".join(lines))
     return out / "REPORT.md"
+
+
+def _mut(m):
+    eq = m.get("equivalent", 0)
+    return f"{m['killed']}/{m['viable'] - eq}" + (f" ({eq} equivalent excluded)" if eq else "")

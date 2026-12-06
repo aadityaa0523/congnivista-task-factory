@@ -64,10 +64,22 @@ class Run:
         for rnd in range(2):
             m = mutate.run(task, pkg, self.dir / "mutants" / task.iid)
             log(f"{task.slug}: mutation {m['killed']}/{m['viable']} killed")
+            if m["score"] is not None and m["score"] < config.MIN_MUTATION_SCORE:
+                # survivors no input can tell apart are excluded, each with its written reason
+                survivors = [x for x in m["mutants"] if x["status"] == "survived"]
+                eq = audit.equivalent_mutants(self.ledger, task.iid, task.gold, survivors)
+                for x in survivors:
+                    if x["id"] in eq:
+                        x["status"], x["reason"] = "equivalent", eq[x["id"]]
+                m["equivalent"] = len(eq)
+                m["score_raw"] = m["score"]
+                m["score"] = m["killed"] / (m["viable"] - len(eq)) if m["viable"] > len(eq) else None
+                log(f"{task.slug}: {len(eq)} equivalent mutant(s) excluded -> "
+                    f"{m['killed']}/{m['viable'] - len(eq)} killed")
             if m["score"] is None or m["score"] >= config.MIN_MUTATION_SCORE:
                 return m, res, pkg
             if rnd == 1:
-                raise RuntimeError(f"mutation score {m['score']} still below "
+                raise RuntimeError(f"mutation score {m['score']:.3f} still below "
                                    f"{config.MIN_MUTATION_SCORE} after strengthening the tests")
             surv = "\n".join(f"- {x['path']}:{x['line']}: `{x['from']}` -> `{x['to']}`"
                              for x in m["mutants"] if x["status"] == "survived")

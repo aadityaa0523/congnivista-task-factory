@@ -69,8 +69,27 @@ def offline():
                         str(out)], capture_output=True, text=True)
     assert r.returncode == 0, r.stdout
     claude_code_backend()
+    equivalent_mutant_gate()
     print("offline checks passed")
     return t
+
+
+def equivalent_mutant_gate():
+    """Survivors judged equivalent leave the score; a task then passes without a strengthening round."""
+    from factory import audit, pipeline
+    muts = [{"id": f"m{i}", "path": "x.cpp", "line": i, "from": "<", "to": "<=", "status": s}
+            for i, s in enumerate(["killed", "killed", "survived", "survived", "survived"])]
+    fake_run = lambda *a, **k: {"mutants": [dict(m) for m in muts], "viable": 5, "killed": 2, "score": 0.4}
+    saved = mutate.run, audit.equivalent_mutants
+    mutate.run = fake_run
+    audit.equivalent_mutants = lambda led, iid, gold, surv: {"m2": "same value", "m3": "same value", "m4": "same"}
+    try:
+        task = types.SimpleNamespace(slug="eq", iid="eq", gold="", repair=lambda *a: 1 / 0)
+        m, _, _ = pipeline.Run("selftest", bench=False).mutation_gate(task, {}, None)
+    finally:
+        mutate.run, audit.equivalent_mutants = saved
+    assert m["score"] == 1.0 and m["equivalent"] == 3 and m["score_raw"] == 0.4, m
+    assert [x["status"] for x in m["mutants"]].count("equivalent") == 3
 
 
 def claude_code_backend():
