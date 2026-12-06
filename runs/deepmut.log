@@ -1,0 +1,6 @@
+allow-string-concatenation: 14/14 killed (16 generated)
+inline-depth-layout: 38/44 killed (55 generated)
+max-string-length: 11/12 killed (12 generated)
+value-at-offset: 3/3 killed (9 generated)
+value-prune-empty: 29/30 killed (36 generated)
+mutation score: 0.922

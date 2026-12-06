@@ -1,0 +1,105 @@
+{
+ "source": "/mnt/c/Users/Aadityaa/AppData/Local/Temp/claude/s/946929809751/scratchpad/fresh",
+ "source_commit": "e8962afec2ed39111f0e961e05300f1122d9750f",
+ "k": 3,
+ "harbor": "0.25.0",
+ "wall_seconds": 532,
+ "tasks": [
+  {
+   "task": "open-source-parsers__jsoncpp-allow-string-concatenation",
+   "oracle": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "oracle_errors": [],
+   "task_checksum": [
+    "3d18bf471d930dc7c8d86e1dff39c1a41d0177bae48ed079692d04a28c91186f"
+   ],
+   "nop": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "nop_errors": [],
+   "pass": true
+  },
+  {
+   "task": "open-source-parsers__jsoncpp-inline-depth-layout",
+   "oracle": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "oracle_errors": [],
+   "task_checksum": [
+    "ca35791732712ddd776facc59396ce8be90529f09199f3b7d5e26d3c1dd461b5"
+   ],
+   "nop": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "nop_errors": [],
+   "pass": true
+  },
+  {
+   "task": "open-source-parsers__jsoncpp-max-string-length",
+   "oracle": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "oracle_errors": [],
+   "task_checksum": [
+    "82264c67402b1578110a7c38ef2a76596b013d6e4ec111d1d3f781fd365fcdd2"
+   ],
+   "nop": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "nop_errors": [],
+   "pass": true
+  },
+  {
+   "task": "open-source-parsers__jsoncpp-value-at-offset",
+   "oracle": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "oracle_errors": [],
+   "task_checksum": [
+    "a932184fcf13fbf45ecb3a7e093079ef0cf3e6f6eaf69b5601a38a984d6811a8"
+   ],
+   "nop": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "nop_errors": [],
+   "pass": true
+  },
+  {
+   "task": "open-source-parsers__jsoncpp-value-prune-empty",
+   "oracle": [
+    1.0,
+    1.0,
+    1.0
+   ],
+   "oracle_errors": [],
+   "task_checksum": [
+    "2527b58ac2d1cd758a0e6ab3d9809ba3802e0610ee0f5332ddff919d9da6a634"
+   ],
+   "nop": [
+    0.0,
+    0.0,
+    0.0
+   ],
+   "nop_errors": [],
+   "pass": true
+  }
+ ],
+ "all_pass": true
+}

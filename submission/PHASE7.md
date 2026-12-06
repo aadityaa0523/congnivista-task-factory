@@ -1,7 +1,6 @@
 # Phase 7: submission materials (team-internal, not shipped in the bundle)
 
-Numbers marked `[RUN]` come from the real run's `REPORT.md`. Fill them in after Phase 2-5.
-Do not use the dry-run numbers.
+All numbers below are from the real run `final` (6 Dec 2026): `REPORT.md`, `REPEATABILITY.md`, `runs/final/`.
 
 ## 1. Form fields (Hack2skill, 1024 characters each)
 
@@ -12,27 +11,27 @@ CONGNIVISTA Task Factory turns jsoncpp 1.9.8 (pinned SHA) into Harbor 0.25 featu
 - at least 80% of mutants killed
 - 3 cheat patches all score 0.0
 - a fairness audit: tests check only what the spec states
-- Harbor baselines on the shipped package
 
-Failures get bounded auto-repair. Tasks that still fail are dropped and logged, never fixed by hand. Regression tests are chosen by gcov coverage of the changed functions. Every model call is logged with tokens and cost, and each task has an evidence.json, all summed up in REPORT.md.
+Real run: 5/5 tasks pass, 2 weak ideas dropped, $2.76/task.
+Failures get bounded auto-repair. Tasks that still fail are dropped and logged, never fixed by hand. Regression tests are chosen by gcov coverage of the changed functions. Every model call is logged with its cost, and each task has an evidence.json, all summed up in REPORT.md.
 
 ### Tech stack
 
-Python 3.12 (uv). Anthropic API, claude-opus-5-5: generation, structured JSON output, prompt caching. Harbor 0.25.0: task format, oracle/nop/terminus-2 agents. claude-haiku-5-5 via terminus-2: benchmark rollouts. Docker, Ubuntu 24.04, grading with network off. CMake, g++ 13 and jsoncpp's jsontest: runs each test on its own. gcov JSON: picks pass-to-pass tests by coverage. git worktrees, git pickaxe and the GitHub REST API: novelty gate. Our own mutation engine and cheat probes. Development on WSL2.
+Python 3.12 (uv). claude-opus-5-5 for generation with structured JSON output, run through headless Claude Code (default) or the Anthropic API. Harbor 0.25.0: task format, oracle/nop agents, fresh-clone repeat runs; optional terminus-2 + claude-haiku-5-5 benchmark when an API key is set. Docker, Ubuntu 24.04, grading with network off. CMake, g++ 13 and jsoncpp's jsontest: runs each test on its own. gcov JSON: picks pass-to-pass tests by coverage. git worktrees, git pickaxe and the GitHub REST API: novelty gate. Our own mutation engine and cheat probes. Development on WSL2.
 
 ## 2. Walkthrough video (target 4-5 min, screen recording + voice)
 
-Record the real run (`python -m factory run --run-id final`) in full. Show it sped up and cut, never staged.
+The real run already happened (6 Dec, about 2 h); its log, ledger and outputs are committed. Show those files as they are, and run Harbor live on camera. Never stage or retype output.
 
 | # | Time | On screen | Say (short) |
 |---|---|---|---|
 | 1 | 0:00-0:20 | Title card: team, track, repo + SHA | Who we are, what we built, on which repo and commit |
 | 2 | 0:20-0:50 | TECHNICAL.md flow diagram | The pipeline in one breath: propose, gate, generate, validate, harden |
-| 3 | 0:50-1:30 | Terminal: the run starting, proposals, then `novelty_gate.json` with a rejected proposal | Why novelty matters: we check upstream master and all 846 PRs |
-| 4 | 1:30-2:20 | Run log sped up: validate, repair, mutation, cheat probes, audit | Each gate in one line. Point at a real repair round, if one happened |
+| 3 | 0:50-1:30 | `runs/final/proposals.json` (15 ideas, 5 axes), then `novelty_gate.json` | Why novelty matters: we check the base tree, upstream master and all 846 PRs |
+| 4 | 1:30-2:20 | `runs/final/run.log`, scrolled: max-string-length fails validate #0, passes #1 after auto-repair; mutation, cheats, audit | Each gate in one line. Then `failed-align-member-values.txt`: dropped at 33% mutants, never hand-fixed |
 | 5 | 2:20-3:10 | One task: `instruction.md` (rules R1..Rn), a test with `// covers: R3`, `fail_to_pass.json` | Task quality: clear rules, and tests that trace back to the rules |
 | 6 | 3:10-3:50 | Live: `harbor run -p generated_tasks/<iid> -a oracle`, then `-a nop` | 1.0 and 0.0 on the shipped package, run fresh |
-| 7 | 3:50-4:30 | `REPORT.md` table, `pipeline_run.json` cost, failure-cases section | Evidence: mutation `[RUN]`, cheats 0.0, cost per task `[RUN]`, what failed and why |
+| 7 | 3:50-4:30 | `REPORT.md` table, excluded equivalent mutants, failure cases; `REPEATABILITY.md` | Evidence: 10/10 to 11/12 mutants killed, 3/3 cheats blocked, 30 fresh-clone Harbor trials identical, 95 of 103 possible mutants killed (92%), $13.79 at API prices = $2.76 per task, $0 paid |
 | 8 | 4:30-4:50 | README "Check the shipped tasks" commands | How a judge reruns all of it in Docker with one command per task |
 
 Before recording: make the terminal font large, use a clean prompt, and close any window or file with keys in it. Never show the `.env` file.

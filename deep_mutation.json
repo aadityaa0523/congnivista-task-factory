@@ -1,0 +1,107 @@
+{
+ "wall_seconds": 2549,
+ "tasks": [
+  {
+   "task": "allow-string-concatenation",
+   "generated": 16,
+   "viable": 14,
+   "killed": 14,
+   "score": 1.0,
+   "survivors": []
+  },
+  {
+   "task": "inline-depth-layout",
+   "generated": 55,
+   "viable": 44,
+   "killed": 38,
+   "score": 0.864,
+   "survivors": [
+    {
+     "path": "src/lib_json/json_writer.cpp",
+     "line": 1133,
+     "from": "return false;",
+     "to": "return true;",
+     "judged_equivalent": false
+    },
+    {
+     "path": "src/lib_json/json_writer.cpp",
+     "line": 878,
+     "from": "depth_ = 0;",
+     "to": "//   depth_ = 0;",
+     "judged_equivalent": false
+    },
+    {
+     "path": "src/lib_json/json_writer.cpp",
+     "line": 1247,
+     "from": "int inlineDepth = -1;",
+     "to": "int inlineDepth = -2;",
+     "judged_equivalent": false
+    },
+    {
+     "path": "src/lib_json/json_writer.cpp",
+     "line": 874,
+     "from": "inlineDepth_(inlineDepth), depth_(0) {}",
+     "to": "inlineDepth_(inlineDepth), depth_(1) {}",
+     "judged_equivalent": false
+    },
+    {
+     "path": "src/lib_json/json_writer.cpp",
+     "line": 1256,
+     "from": "inlineDepth = -1;",
+     "to": "inlineDepth = -2;",
+     "judged_equivalent": false
+    },
+    {
+     "path": "src/lib_json/json_writer.cpp",
+     "line": 1032,
+     "from": "++depth_;",
+     "to": "--depth_;",
+     "judged_equivalent": false
+    }
+   ]
+  },
+  {
+   "task": "max-string-length",
+   "generated": 12,
+   "viable": 12,
+   "killed": 11,
+   "score": 0.917,
+   "survivors": [
+    {
+     "path": "src/lib_json/json_reader.cpp",
+     "line": 867,
+     "from": "char buffer[64];",
+     "to": "char buffer[65];",
+     "judged_equivalent": false
+    }
+   ]
+  },
+  {
+   "task": "value-at-offset",
+   "generated": 9,
+   "viable": 3,
+   "killed": 3,
+   "score": 1.0,
+   "survivors": []
+  },
+  {
+   "task": "value-prune-empty",
+   "generated": 36,
+   "viable": 30,
+   "killed": 29,
+   "score": 0.967,
+   "survivors": [
+    {
+     "path": "src/lib_json/json_value.cpp",
+     "line": 1335,
+     "from": "return true;",
+     "to": "return false;",
+     "judged_equivalent": false
+    }
+   ]
+  }
+ ],
+ "viable": 103,
+ "killed": 95,
+ "score": 0.922
+}

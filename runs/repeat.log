@@ -1,0 +1,6 @@
+open-source-parsers__jsoncpp-inline-depth-layout: oracle [1.0, 1.0, 1.0] nop [0.0, 0.0, 0.0]
+open-source-parsers__jsoncpp-allow-string-concatenation: oracle [1.0, 1.0, 1.0] nop [0.0, 0.0, 0.0]
+open-source-parsers__jsoncpp-value-at-offset: oracle [1.0, 1.0, 1.0] nop [0.0, 0.0, 0.0]
+open-source-parsers__jsoncpp-max-string-length: oracle [1.0, 1.0, 1.0] nop [0.0, 0.0, 0.0]
+open-source-parsers__jsoncpp-value-prune-empty: oracle [1.0, 1.0, 1.0] nop [0.0, 0.0, 0.0]
+all pass: True

@@ -18,7 +18,17 @@ def main():
     rp.add_argument("--run-id", required=True)
     bp = sub.add_parser("bundle", help="assemble dist/<TEAM>_Track1/ and its zip")
     bp.add_argument("--run-id", required=True)
+    rr = sub.add_parser("repeat", help="run Harbor oracle/nop k times on every shipped task")
+    rr.add_argument("--source", default=".", help="a copy of the submission, e.g. a fresh clone")
+    rr.add_argument("-k", type=int, default=3)
+    sub.add_parser("deepmut", help="grade every possible mutant of each shipped gold patch")
     a = ap.parse_args()
+    if a.cmd == "deepmut":
+        from . import deepmut
+        print("mutation score:", deepmut.build()["score"])
+    if a.cmd == "repeat":
+        from . import repeat
+        print("all pass:", repeat.build(a.source, a.k)["all_pass"])
     if a.cmd == "report":
         from . import report
         print(report.build(a.run_id))

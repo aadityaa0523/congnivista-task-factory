@@ -4,7 +4,7 @@ from pathlib import Path
 
 from . import config
 
-SHIP = ["README.md", "TECHNICAL.md", "REPORT.md", "pyproject.toml", "uv.lock", "pipeline_run.json",
+SHIP = ["README.md", "TECHNICAL.md", "REPORT.md", "REPEATABILITY.md", "repeatability.json", "DEEP_MUTATION.md", "deep_mutation.json", "pyproject.toml", "uv.lock", "pipeline_run.json",
         "factory", "tests", "scripts", "generated_tasks", "trajectory", "evidence"]
 RUN_FILES = ["calls.jsonl", "proposals.json", "novelty_gate.json"]
 

@@ -127,17 +127,32 @@ def table(slide, x, y, w, col_w, rows, header_fill=BLUE, size=10.5, row_h=0.3, z
     return t
 
 
-# ---------------------------------------------------------------- dry-run facts (real output)
-DRY = ROOT / "runs" / "dryrun" / "out"
-ev_path = next((DRY / "evidence").glob("*/evidence.json"))
-EV = json.loads(ev_path.read_text())
-IID = ev_path.parent.name
-LOG = [ln for ln in (ROOT / "runs" / "dryrun-log.txt").read_text().splitlines()
-       if re.match(r"\d\d:\d\d:\d\d ", ln)]
-MUT = EV["mutation"]
-VAL = EV["validation"]
-HB = EV["harbor_baseline"]
-PROBES = EV["tamper"]["probes"]
+# ---------------------------------------------------------------- facts from the real run "final"
+RUN = ROOT / "runs" / "final"
+EVS = {p.parent.name.split("jsoncpp-")[-1]: json.loads(p.read_text())
+       for p in sorted((ROOT / "evidence").glob("*/evidence.json"))}
+AXIS_ORDER = ["reader-dialect", "reader-limits", "writer-format", "value-algorithm", "cross-module"]
+TASKS = sorted(EVS, key=lambda k: AXIS_ORDER.index(EVS[k]["proposal"]["axis"]))
+LOG = [ln for ln in (RUN / "run.log").read_text().splitlines() if re.match(r"\d\d:\d\d:\d\d ", ln)]
+CALLS = [json.loads(ln) for ln in (RUN / "calls.jsonl").read_text().splitlines()]
+TOTAL = sum(c["cost_usd"] for c in CALLS)
+SHIPPED = sum(c["cost_usd"] for c in CALLS if c["task"].split("jsoncpp-")[-1] in EVS)
+PROP = sum(c["cost_usd"] for c in CALLS if c["task"] == "_pipeline")
+DROPPED_COST = TOTAL - SHIPPED - PROP
+DROPPED = sorted(p.stem.removeprefix("failed-") for p in RUN.glob("failed-*.txt"))
+N_SHIPPED_CALLS = sum(1 for c in CALLS if c["task"].split("jsoncpp-")[-1] in EVS)
+REP = json.loads((ROOT / "repeatability.json").read_text()) if (ROOT / "repeatability.json").exists() else None
+DM = json.loads((ROOT / "deep_mutation.json").read_text()) if (ROOT / "deep_mutation.json").exists() else None
+_nr = [len(e["rules"]) for e in EVS.values()]
+_nt = [len(e["validation"]["f2p"]) for e in EVS.values()]
+RULES, NTESTS = f"{min(_nr)} to {max(_nr)}", f"{min(_nt)} to {max(_nt)}"
+assert all(e["harbor_baseline"]["oracle"]["reward"] == 1.0 and e["harbor_baseline"]["nop"]["reward"] == 0.0
+           and e["tamper"]["all_blocked"] for e in EVS.values())
+
+
+def mut(e):
+    m = e["mutation"]
+    return f"{m['killed']}/{m['viable'] - m.get('equivalent', 0)}"
 
 prs = Presentation(str(HERE / "template.pptx"))
 S = prs.slides
@@ -188,8 +203,8 @@ box(s, 5.8, 1.32, 3.8, 2.45, fill=TERM, line=None, radius=0.05, anchor=MSO_ANCHO
     paras=[[("One task package", {"bold": True, "color": "FFFFFF", "font": FONT, "size": 11})]]
     + [[(t, {"color": "D1D5DB" if i not in (0, 8) else "93C5FD"})] for i, t in enumerate(tree)],
     size=9.5, font=MONO, space=2)
-stats = [("5", "gates every task\nmust pass"), ("846", "upstream PRs checked\nfor novelty"),
-         ("127", "existing tests mapped\nto functions by gcov"), ("0", "manual fixes to\nany task")]
+stats = [(f"{len(EVS)}/{len(EVS)}", "real tasks pass every gate"), ("846", "upstream PRs checked for novelty"),
+         (str(len(DROPPED)), "weak ideas dropped by the gates"), ("0", "manual fixes to any task")]
 for i, (n, lab) in enumerate(stats):
     x = 0.4 + i * 2.33
     box(s, x, 4.45, 2.15, 0.88, fill=BLUE_T if i % 2 == 0 else ORANGE_T, line=None, margin=0.12,
@@ -226,11 +241,11 @@ s = S[3]
 clear(s)
 title(s, "Features")
 feats = [("Novelty-gated ideas", "15 ideas across 5 axes. Any identifier already upstream (master, later commits, 846 PRs) rejects the idea."),
-         ("Spec first, blind tests", "8-14 numbered rules per task. 14-24 tests written from the spec alone, each tagged with its rule."),
+         ("Spec first, blind tests", f"{RULES} numbered rules per task. {NTESTS} tests written from the spec alone, each tagged with its rule."),
          ("Self-repairing validation", "Gold must score 1.0 and base 0.0 in a network-off sandbox. Up to 4 repair rounds from real build logs."),
          ("Mutation testing", "Mutants of every line the gold adds. 80% must be killed; survivors go back to the model once."),
          ("Cheat probes + fairness", "3 attack patches must score 0.0. A reviewer sees only spec + tests and flags unstated rules."),
-         ("Difficulty + evidence", "claude-haiku-5-5 via terminus-2, resolve@3, one hardening round. Per-task evidence, tokens and cost.")]
+         ("Evidence by default", "evidence.json per task, REPORT.md with failure cases, tokens and cost of every call. Optional Haiku 5.5 difficulty runs.")]
 for i, (h, d) in enumerate(feats):
     col, row = i % 3, i // 3
     x, y = 0.4 + col * 3.1, 1.35 + row * 2.0
@@ -251,7 +266,7 @@ row1 = [("Propose", "15 ideas, 5 axes", ""), ("Novelty gate", "base, master, PRs
         ("Mutation gate", "80% killed", "low: stronger tests")]
 row2 = [("Cheat probes", "3 attacks score 0.0", "any pass: drop"), ("Fairness audit", "spec + tests only", "gap: revise spec"),
         ("Package", "Harbor layout", ""), ("Harbor baseline", "shipped package", "oracle 1.0, nop 0.0"),
-        ("Benchmark", "Haiku 5.5, resolve@3", "2/3 solved: harden"), ("Ship", "task + evidence", "")]
+        ("Benchmark", "Haiku 5.5 (optional)", "2/3 solved: harden"), ("Ship", "task + evidence", "")]
 W, G, X0 = 1.4, 0.16, 0.4
 for r, (row, y) in enumerate(((row1, 1.38), (row2, 2.95))):
     for i, (h, d, loop) in enumerate(row):
@@ -285,12 +300,14 @@ title(s, "Interface: one CLI, auditable outputs")
 cmds = ["$ python -m factory run --run-id final",
         "$ python -m factory report --run-id final",
         "$ python -m factory bundle --run-id final"]
-keep = [ln for ln in LOG if any(k in ln for k in ("writing spec", "validate #", "mutation", "cheat",
-                                                   "fairness", "harbor oracle"))][:7]
-log_lines = [re.sub(r"^\d\d:\d\d:\d\d ", "", ln) for ln in keep]
+show = "max-string-length"  # the task whose log shows a repair round
+keep = [ln for ln in LOG if ln.split(" ", 1)[1].startswith(show + ":")][:7]
+log_lines = [re.sub(r"^\d\d:\d\d:\d\d ", "", ln).replace(show + ": ", "")
+             .replace("0.8695652173913043", "0.87").replace("0.21739130434782608", "0.22") for ln in keep]
 box(s, 0.4, 1.32, 5.25, 2.6, fill=TERM, line=None, radius=0.04, anchor=MSO_ANCHOR.TOP, margin=0.16,
     paras=[[(c, {"color": "93C5FD"})] for c in cmds[:1]]
-    + [[(ln, {"color": "D1D5DB"})] for ln in log_lines]
+    + [[(f"[{show}]", {"color": "FCD34D"})]]
+    + [[(ln, {"color": "FCA5A5" if "fail" in ln else "D1D5DB"})] for ln in log_lines]
     + [[(c, {"color": "93C5FD"})] for c in cmds[1:]]
     + [[("REPORT.md  dist/CONGNIVISTA_Track1.zip", {"color": "FCD34D"})]],
     size=9.5, font=MONO, space=3)
@@ -298,21 +315,17 @@ box(s, 0.4, 4.07, 5.25, 1.23, fill=GRAY_T, line=None, anchor=MSO_ANCHOR.MIDDLE, 
     paras=[[("How a judge reruns any task (no API key)", {"bold": True, "color": BLUE, "font": FONT, "size": 11.5})],
            [("harbor run -p generated_tasks/<id> -a oracle   # 1.0", {})],
            [("harbor run -p generated_tasks/<id> -a nop      # 0.0", {})]], size=10, font=MONO)
-kill = f"{MUT['killed']} / {MUT['viable']}"
-blocked = sum(p["blocked"] for p in PROBES)
-rows = [["REPORT.md, one task", "Result"],
-        ["Harbor oracle / nop", f"{HB['oracle']['reward']} / {HB['nop']['reward']}"],
-        ["Fail-to-pass / pass-to-pass", f"{len(VAL['f2p'])} / {len(VAL['p2p'])} tests"],
-        ["Mutants killed", kill],
-        ["Cheat probes blocked", f"{blocked} / {len(PROBES)}"],
-        ["Fairness issues", str(len(EV['audit']['issues']))],
-        ["Manual fixes", "none"]]
-table(s, 5.85, 1.32, 3.75, [2.35, 1.4], rows, size=10.5, row_h=0.36)
-text(s, 5.85, 3.95, 3.75, 1.35,
+rows = [["REPORT.md", "Oracle / nop", "Killed", "Cheats"]] + [
+    [t, f"{EVS[t]['harbor_baseline']['oracle']['reward']} / {EVS[t]['harbor_baseline']['nop']['reward']}",
+     mut(EVS[t]), f"{sum(p['blocked'] for p in EVS[t]['tamper']['probes'])}/{len(EVS[t]['tamper']['probes'])}"]
+    for t in TASKS]
+table(s, 5.85, 1.32, 3.75, [1.75, 0.8, 0.6, 0.6], rows, size=9, row_h=0.34)
+text(s, 5.85, 3.62, 3.75, 1.68,
      [[("Real output ", {"bold": True, "color": ORANGE}),
-       ("of our end-to-end dry run (stand-in model, no API calls) on the task "
-        f"{IID.split('jsoncpp-')[-1]}. The full run writes the same report for all 5 tasks.", {})]],
-     size=11, color=MUTED)
+       (f"of our run on 6 Dec: {len(EVS)} tasks shipped, 0 fairness issues, 0 manual fixes. "
+        f"The log shows a failed first validation fixed by one automatic repair. "
+        f"{len(DROPPED)} other ideas were dropped by the mutation gate.", {})]],
+     size=10.5, color=MUTED)
 
 # ---------------------------------------------------------------- 7 architecture
 s = S[6]
@@ -332,9 +345,9 @@ box(s, 0.55, 3.3, 4.15, 1.18, fill="FFFFFF", line=LINE, anchor=MSO_ANCHOR.TOP, m
            [("jsoncpp clone at 8519b83 + one git worktree per task", {})],
            [("gcov map: 127 tests x 376 functions; PR list (24 h)", {})]], size=10, color=MUTED)
 right = [(1.32, 0.62, "GitHub", "jsoncpp source at the pinned SHA; 846 PRs for the novelty gate", LINE),
-         (2.04, 0.75, "Anthropic API: claude-opus-5-5", "propose, spec + gold, blind tests, repair, fairness audit (JSON schema output)", ORANGE),
+         (2.04, 0.75, "claude-opus-5-5 via Claude Code or API", "propose, spec + gold, blind tests, repair, fairness audit (JSON schema output)", ORANGE),
          (2.89, 0.95, "Docker sandbox: Ubuntu 24.04, network off", "reset protected paths, apply hidden tests, fresh CMake build, run each test, write reward.json", BLUE),
-         (3.94, 0.68, "Harbor 0.25", "oracle, nop, terminus-2 + claude-haiku-5-5 (resolve@3)", BLUE)]
+         (3.94, 0.68, "Harbor 0.25", "oracle + nop on every task; terminus-2 + claude-haiku-5-5 when an API key is set", BLUE)]
 for y, h, hd, d, col in right:
     box(s, 5.45, y, 4.15, h, fill="FFFFFF", line=col, anchor=MSO_ANCHOR.MIDDLE, margin=0.12, space=1, lw=1.25,
         paras=[[(hd, {"bold": True, "size": 11.5})], [(d, {"size": 10, "color": MUTED})]])
@@ -350,9 +363,9 @@ clear(s)
 title(s, "Technologies used")
 rows = [["Layer", "Technology", "Why"],
         ["Orchestration", "Python 3.12, uv with a lock file", "Same environment on every machine; one command per stage"],
-        ["Generation", "Anthropic API, claude-opus-5-5", "Structured JSON output; code context cached; every call logged"],
+        ["Generation", "claude-opus-5-5 via headless Claude Code or the Anthropic API", "Same prompts and JSON schemas on both; every call logged"],
         ["Task format", "Harbor 0.25.0", "Standard layout; oracle, nop and terminus-2 agents"],
-        ["Benchmark", "claude-haiku-5-5 via terminus-2", "The organizer-named benchmark agent; resolve@3"],
+        ["Benchmark (optional)", "claude-haiku-5-5 via terminus-2", "Difficulty as resolve@3, when an API key is set"],
         ["Build and test", "Docker (Ubuntu 24.04), CMake, g++ 13, jsontest", "Per-test PASSED/FAILED; grading with network off"],
         ["Analysis", "gcov JSON, git worktrees, git pickaxe, GitHub REST API", "Coverage-picked regression tests; novelty gate"],
         ["Quality gates", "Own mutation engine, cheat probes, fairness reviewer", "Test strength and tamper-proof grading, measured per task"]]
@@ -361,24 +374,24 @@ table(s, 0.4, 1.32, 9.2, [1.55, 3.55, 4.1], rows, size=10.5, row_h=0.47)
 # ---------------------------------------------------------------- 9 cost
 s = S[8]
 clear(s)
-title(s, "Estimated implementation cost")
+title(s, "Implementation cost (measured)")
 box(s, 0.4, 1.32, 2.9, 2.1, fill=BLUE_T, line=None, align=PP_ALIGN.CENTER, margin=0.12, space=2,
-    paras=[[("$2-8", {"bold": True, "size": 40, "color": BLUE})],
-           [("per valid task, model API only (estimate)", {"size": 11})]])
+    paras=[[(f"${TOTAL / len(EVS):.2f}", {"bold": True, "size": 40, "color": BLUE})],
+           [("per valid task at API prices, dropped attempts included", {"size": 11})]])
 box(s, 0.4, 3.55, 2.9, 1.75, fill=ORANGE_T, line=None, align=PP_ALIGN.CENTER, margin=0.12, space=2,
     paras=[[("$0", {"bold": True, "size": 40, "color": ORANGE})],
-           [("infrastructure: local Docker, open-source tools", {"size": 11})]])
-rows = [["Step", "Model", "Basis", "Estimate"],
-        ["Proposals (once per run)", "Opus 5.5", "~25k tokens in, ~10k out", "~$0.30"],
-        ["Spec + gold, tests, audit", "Opus 5.5", "3 calls on a ~70k-token cached context", "$0.80-2.50"],
-        ["Each repair round (0-4)", "Opus 5.5", "1 call, same cached context", "$0.30-0.90"],
-        ["Benchmark, 3 rollouts", "Haiku 5.5", "$0.10 / $0.50 per million tokens", "under $0.50"],
-        ["Docker, Harbor, gcov", "none", "runs locally", "$0"]]
-table(s, 3.5, 1.32, 6.1, [1.85, 0.9, 2.25, 1.1], rows, size=10, row_h=0.5)
-text(s, 3.5, 4.5, 6.1, 0.8,
-     [[("Prices: Opus 5.5 $4 in / $20 out per million tokens; cache reads $0.20. ", {}),
-       ("The measured cost of every call and every task is written by each run ", {}),
-       ("(calls.jsonl, pipeline_run.json)", {"bold": True}), (", so the real figure is reported, not estimated.", {})]],
+           [("actually paid: generated through Claude Code on the team's Claude plan", {"size": 11})]])
+rows = [["Run on 6 Dec", "Calls", "API-equivalent cost"],
+        ["15 feature proposals (once per run)", "1", f"${PROP:.2f}"],
+        [f"{len(EVS)} shipped tasks (spec, tests, repairs, audit)", str(N_SHIPPED_CALLS), f"${SHIPPED:.2f}"],
+        [f"{len(DROPPED)} ideas dropped at the mutation gate", str(len(CALLS) - N_SHIPPED_CALLS - 1), f"${DROPPED_COST:.2f}"],
+        ["Docker, Harbor, gcov, mutation, cheat probes", "local", "$0"],
+        [[[("Total", {"bold": True})]], [[(str(len(CALLS)), {"bold": True})]], [[(f"${TOTAL:.2f}", {"bold": True})]]]]
+table(s, 3.5, 1.32, 6.1, [3.7, 0.8, 1.6], rows, size=10.5, row_h=0.5)
+text(s, 3.5, 4.55, 6.1, 0.75,
+     [[("Every number is the sum of ", {}), ("runs/final/calls.jsonl", {"bold": True}),
+       (", which logs each model call with its tokens. Prices: Opus 5.5 $4 in / $20 out per million tokens. "
+        "Wall time: about 2 hours for the whole run.", {})]],
      size=10.5, color=MUTED)
 
 # ---------------------------------------------------------------- 10 deliverables + evidence
@@ -386,32 +399,34 @@ s = S[9]
 clear(s)
 title(s, "Deliverables mapped to the judging criteria")
 cols = [("Implementation and repeatability", BLUE, BLUE_T,
-         ["One command per stage; dependencies locked (uv.lock)",
-          "Dockerfile fetches the pinned SHA and checks it",
-          "Judges rerun each task with harbor run -a oracle / -a nop",
-          "No manual fixes; failures dropped and logged"]),
+         ["Dockerfile fetches and checks the pinned SHA; deps locked",
+          "Judges rerun with harbor run -a oracle / -a nop",
+          "No manual fixes; failures dropped, logged"]
+         + ([f"Fresh clone: {len(REP['tasks']) * REP['k'] * 2} of {len(REP['tasks']) * REP['k'] * 2} Harbor trials identical"] if REP and REP["all_pass"] else [])),
         ("Validity and validation evidence", ORANGE, ORANGE_T,
          ["Oracle 1.0 / nop 0.0, in our sandbox and in Harbor",
-          "Mutation score per task",
+          ("Every possible mutant graded: " + f"{DM['killed']}/{DM['viable']} killed ({DM['score']:.0%})" if DM else "Mutants killed per task; survivors listed"),
           "3 cheat probes per task, each must score 0.0",
           "REPORT.md with failure cases and tracebacks"]),
         ("Task quality and novelty", BLUE, BLUE_T,
          ["5 axes, 5 different parts of the library",
-          "8-14 numbered rules; every test traced to a rule",
+          f"{RULES} numbered rules; every test traced to a rule",
           "Novelty checked against all 846 upstream PRs",
-          "Difficulty measured with Haiku 5.5 (resolve@3)"])]
+          f"{NTESTS} hidden feature tests per task"])]
 for i, (h, c, tint, pts) in enumerate(cols):
     x = 0.4 + i * 3.1
     box(s, x, 1.32, 2.9, 2.62, fill=tint, line=None, anchor=MSO_ANCHOR.TOP, margin=0.15, space=5, radius=0.05,
         paras=[[(h, {"bold": True, "color": c, "size": 13})]] + [[("- " + p, {})] for p in pts], size=10.5)
 box(s, 0.4, 4.07, 9.2, 1.23, fill="FFFFFF", line=LINE, anchor=MSO_ANCHOR.MIDDLE, margin=0.16, space=4,
-    paras=[[("Verified so far, without API spend: ", {"bold": True, "color": BLUE}),
-            (f"self-test passes (mutants killed, all 3 cheat probes 0.0); end-to-end dry run gives Harbor "
-             f"oracle {HB['oracle']['reward']} and nop {HB['nop']['reward']}; the organizer kit's "
-             "validate_submission reports 0 errors.", {})],
+    paras=[[("Verified: ", {"bold": True, "color": BLUE}),
+            (f"all {len(EVS)} shipped tasks score Harbor oracle 1.0 / nop 0.0"
+             + (f", identical on {REP['k']} reruns each from a fresh clone ({len(REP['tasks']) * REP['k'] * 2} trials)"
+                if REP and REP["all_pass"] else "")
+             + (f"; {DM['score']:.0%} of all {DM['viable']} possible mutants killed" if DM else "")
+             + "; every cheat probe blocked; the organizer kit's validate_submission reports 0 errors.", {})],
            [("Submission: ", {"bold": True, "color": ORANGE}),
-            ("source code, 5 task packages, evidence per task, REPORT.md, TECHNICAL.md (design, "
-             "assumptions, reused parts, model choices, variation), walkthrough video.", {})]], size=11)
+            ("source code, 5 task packages, evidence per task, REPORT.md, REPEATABILITY.md, DEEP_MUTATION.md, TECHNICAL.md "
+             "(design, assumptions, reused parts, model choices, variation), walkthrough video.", {})]], size=11)
 
 prs.save(OUT)
 print(OUT)

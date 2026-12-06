@@ -13,6 +13,24 @@ Every task the pipeline ships has passed these checks, all run without a human:
 
 Team CONGNIVISTA: Aadityaa H (lead), Pulkit Jain and Kanak Malpani.
 
+## Results of the submitted run
+
+One unattended run (`final`, 6 Dec 2026, about 2 hours) produced the 5 tasks in `generated_tasks/`.
+No task was edited by hand. Full details, failure cases and excluded mutants: [REPORT.md](REPORT.md).
+
+| Task | Part of the library | Rules | Hidden feature tests | Regression tests | Harbor oracle / nop | Mutants killed | Cheat probes blocked |
+|---|---|---:|---:|---:|---|---|---|
+| `allow-string-concatenation` | reader dialect | 13 | 18 | 43 | 1.0 / 0.0 | 10/10 | 3/3 |
+| `max-string-length` | reader limits | 12 | 18 | 39 | 1.0 / 0.0 | 11/12 | 3/3 |
+| `inline-depth-layout` | writer format | 13 | 21 | 21 | 1.0 / 0.0 | 11/12 | 3/3 |
+| `value-prune-empty` | value algorithm | 12 | 25 | 8 | 1.0 / 0.0 | 10/11 | 3/3 |
+| `value-at-offset` | reader + value (cross-module) | 11 | 22 | 8 | 1.0 / 0.0 | 3/3 | 3/3 |
+
+- **Failure cases are real:** 2 of 7 attempted ideas were dropped because their tests killed too few mutants; one task failed its first validation and was repaired automatically. All are logged in `runs/final/`.
+- **Repeatable:** every task was rerun with Harbor from a fresh clone, oracle and nop 3 times each: 30 of 30 trials gave the expected reward ([REPEATABILITY.md](REPEATABILITY.md)).
+- **Strong tests beyond the gate's sample:** grading every mutant the engine can make, 95 of 103 are killed (92%); the 8 survivors are listed in [DEEP_MUTATION.md](DEEP_MUTATION.md).
+- **Cost:** $13.79 at API prices for the whole run, $2.76 per valid task, including dropped attempts. Generated through Claude Code, so $0 was actually paid.
+
 ## What is in this folder
 
 | Path | What it is |
@@ -22,7 +40,9 @@ Team CONGNIVISTA: Aadityaa H (lead), Pulkit Jain and Kanak Malpani.
 | `REPORT.md` | Validation report built from the evidence, including failure cases and manual fixes |
 | `pipeline_run.json` | Run log: model, wall time, calls, attempts, tokens and cost for each task |
 | `runs/<run_id>/` | Raw model-call ledger (`calls.jsonl`), proposals, novelty-gate decisions and failure tracebacks |
-| `trajectory/` | Benchmark-agent rollouts, exported from Harbor |
+| `REPEATABILITY.md`, `repeatability.json` | Fresh-clone Harbor reruns of every task (oracle and nop, 3 times each) |
+| `DEEP_MUTATION.md`, `deep_mutation.json` | Every possible mutant of each reference patch, graded against the hidden tests |
+| `trajectory/` | Benchmark-agent rollouts, exported from Harbor (only when the optional benchmark runs with an API key) |
 | `factory/` | The pipeline itself |
 | `TECHNICAL.md` | Technical explanation: design, assumptions, reused components, model choices and variation strategy |
 
@@ -52,6 +72,8 @@ for t in generated_tasks/*/; do
   harbor run -p "$t" -a oracle    # expect reward 1.0
   harbor run -p "$t" -a nop       # expect reward 0.0
 done
+uv run python -m factory repeat --source . -k 3   # same, 3 trials each; writes REPEATABILITY.md
+uv run python -m factory deepmut                  # every possible mutant; writes DEEP_MUTATION.md
 ```
 
 ## Check the pipeline itself (no API key)
