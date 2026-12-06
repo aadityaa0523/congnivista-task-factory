@@ -12,6 +12,49 @@ Every task the pipeline ships has passed these checks, all run without a human:
 - **Novel:** the feature exists neither at the base commit, nor on upstream `master`, nor in any of the 846 upstream pull requests.
 
 Team CONGNIVISTA: Aadityaa H (lead), Pulkit Jain and Kanak Malpani.
+Idea deck: [CONGNIVISTA_Idea_Submission.pdf](submission/deck/CONGNIVISTA_Idea_Submission.pdf).
+
+## At a glance
+
+| | |
+|---|---|
+| **5 / 5** | feature tasks shipped, one from each part of the library, with no manual fixes |
+| **30 / 30** | Harbor trials from a fresh clone gave the expected reward (oracle 1.0, nop 0.0) |
+| **92%** | of all 103 possible mutants killed by the hidden tests (95 / 103) |
+| **15 / 15** | cheat attempts blocked (fake test results, fake tests, planted binaries) |
+| **846** | upstream pull requests checked so no task duplicates existing work |
+| **$2.76** | per valid task at API prices, dropped attempts included; **$0** actually paid |
+
+## For judges: verify in three steps
+
+```bash
+git clone https://github.com/aadityaa0523/congnivista-task-factory && cd congnivista-task-factory
+uv sync
+harbor run -p generated_tasks/open-source-parsers__jsoncpp-max-string-length -a oracle   # reward 1.0
+harbor run -p generated_tasks/open-source-parsers__jsoncpp-max-string-length -a nop      # reward 0.0
+```
+
+Each task's Dockerfile clones jsoncpp, checks out `8519b83…` and fails the build if `git rev-parse HEAD`
+does not match, so every run starts from the verified baseline. Full checks are listed below.
+
+## How it works
+
+```mermaid
+flowchart LR
+  A[Propose 15 features<br/>over 5 axes] --> B{Novelty gate<br/>base, master, 846 PRs}
+  B -->|new| C[Spec with rules R1..Rn<br/>+ reference patch]
+  B -->|exists| X1[Rejected, logged]
+  C --> D[Hidden tests written<br/>from the spec only]
+  D --> E{Docker: oracle 1.0<br/>nop 0.0}
+  E -->|fail| R[Auto-repair<br/>max 4 rounds] --> E
+  E -->|pass| F{Mutation gate<br/>at least 80%}
+  F -->|fail| X2[Dropped, logged]
+  F -->|pass| G{3 cheat probes<br/>all 0.0}
+  G --> H{Fairness audit}
+  H --> I[Harbor package<br/>+ evidence.json]
+```
+
+Design, assumptions, reused components, model choices and variation strategy: [TECHNICAL.md](TECHNICAL.md).
 
 ## Results of the submitted run
 
@@ -29,8 +72,8 @@ No task was edited by hand. Full details, failure cases and excluded mutants: [R
 - **Failure cases are real:** 2 of 7 attempted ideas were dropped because their tests killed too few mutants; one task failed its first validation and was repaired automatically. All are logged in `runs/final/`.
 - **Repeatable:** every task was rerun with Harbor from a fresh clone, oracle and nop 3 times each: 30 of 30 trials gave the expected reward ([REPEATABILITY.md](REPEATABILITY.md)).
 - **Strong tests beyond the gate's sample:** grading every mutant the engine can make, 95 of 103 are killed (92%); the 8 survivors are listed in [DEEP_MUTATION.md](DEEP_MUTATION.md).
-- **Fair, not hard:** Claude Code solved all 20 attempts (Haiku 5.5 3 times and Opus 5.5 once per task) from the statement alone, with no compiler. So every tested rule is stated, but these tasks are not hard for current models. Details: [DIFFICULTY.md](DIFFICULTY.md).
-- **Known issue, found after the run:** in `max-string-length`, two JSON escape examples in `instruction.md` were written as the decoded characters (`é`, an emoji) instead of their source text (`é`). The words next to them still spell out the escape, and every solver passed. The package is left as generated. The pipeline now tells the model to write escapes as source text and asks it to fix any statement that contains decoded characters.
+- **Fair:** Claude Code solved all 20 attempts (Haiku 5.5 three times and Opus 5.5 once per task) from the statement alone, without a compiler, so every rule the tests check is stated. The tasks are not tuned to be hard: the hardening step (benchmark agent, then one hardening round) needs an API key and did not run. Details: [DIFFICULTY.md](DIFFICULTY.md).
+- **Known issue, found after the run:** in `max-string-length`, two JSON escape examples in `instruction.md` were written as the decoded characters (an accented e and an emoji) instead of their source text (escape text, for example `\u00e9`). The words next to them still spell out each escape, and every solver passed. The package is left as generated. The pipeline now tells the model to write escapes as source text, and sends back any statement that contains decoded characters.
 - **Cost:** $13.79 at API prices for the whole run, $2.76 per valid task, including dropped attempts. Generated through Claude Code, so $0 was actually paid.
 
 ## What is in this folder
