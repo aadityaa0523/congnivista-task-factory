@@ -1,0 +1,15 @@
+.cache/
+.scratch/
+.venv/
+__pycache__/
+*.pyc
+research/
+runs/*/stage/
+runs/*/mutants/
+runs/*/harbor/
+runs/*/bench/
+runs/selftest/
+.env
+dist/
+runs/dryrun/
+runs/*/tamper/

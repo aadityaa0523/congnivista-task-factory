@@ -1,0 +1,9 @@
+
+# Feature tests for this task (separate binary; see feature_test.cpp).
+add_executable(jsoncpp_feature_test EXCLUDE_FROM_ALL jsontest.cpp jsontest.h feature_test.cpp)
+if(BUILD_SHARED_LIBS)
+    target_link_libraries(jsoncpp_feature_test jsoncpp_lib)
+else()
+    target_link_libraries(jsoncpp_feature_test jsoncpp_static)
+endif()
+set_target_properties(jsoncpp_feature_test PROPERTIES OUTPUT_NAME jsoncpp_feature_test)

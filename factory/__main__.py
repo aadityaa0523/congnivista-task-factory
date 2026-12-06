@@ -1,0 +1,33 @@
+"""python -m factory run|report|bundle ..."""
+import argparse
+import time
+
+from . import pipeline
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="factory")
+    sub = ap.add_subparsers(dest="cmd", required=True)
+    r = sub.add_parser("run", help="generate, validate and benchmark the tasks")
+    r.add_argument("--run-id", default=time.strftime("run-%Y%m%d-%H%M%S"))
+    r.add_argument("--no-bench", action="store_true")
+    r.add_argument("--concurrency", type=int, default=3)
+    r.add_argument("-n", type=int, default=5)
+    rp = sub.add_parser("report", help="write REPORT.md from a run's evidence")
+    rp.add_argument("--run-id", required=True)
+    bp = sub.add_parser("bundle", help="assemble dist/<TEAM>_Track1/ and its zip")
+    bp.add_argument("--run-id", required=True)
+    a = ap.parse_args()
+    if a.cmd == "report":
+        from . import report
+        print(report.build(a.run_id))
+    if a.cmd == "bundle":
+        from . import bundle
+        print(*bundle.build(a.run_id))
+    if a.cmd == "run":
+        res = pipeline.Run(a.run_id, bench=not a.no_bench, concurrency=a.concurrency).run(a.n)
+        print(f"{len(res)} valid task(s) written to generated_tasks/")
+
+
+if __name__ == "__main__":
+    main()
