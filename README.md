@@ -31,11 +31,18 @@ Team CONGNIVISTA: Aadityaa H (lead), Pulkit Jain and Kanak Malpani.
 - Linux, or WSL2 Ubuntu 22.04+, with Docker. The user must be in the `docker` group.
 - [uv](https://docs.astral.sh/uv/), plus Python 3.12. Harbor 0.25 requires Python 3.12.
 - Harbor 0.25: `uv tool install --python 3.12 "harbor==0.25.*"`
-- An Anthropic API key, needed only to generate new tasks. Checking the shipped tasks needs no key.
+- To generate new tasks, one of the two model backends below. Checking the shipped tasks needs neither.
 
-The key is read from the environment variable `ANTHROPIC_API_KEY`. If that is not set,
-the pipeline reads it from `~/.config/cvf/.env`, a file of `KEY=value` lines. Run `chmod 600` on that file.
-The key is never printed, logged or written into any output.
+**Model backends.** The pipeline picks one automatically, or you can set `CVF_BACKEND`:
+
+| Backend | When it is used | What it needs |
+|---|---|---|
+| `claude-code` | No API key is set (the default) | [Claude Code](https://docs.claude.com/en/docs/claude-code) signed in to a Claude plan. Each call runs `claude -p` headless with a JSON schema, no tools and no project settings. |
+| `api` | `ANTHROPIC_API_KEY` is set | An Anthropic API key, read from the environment or from `~/.config/cvf/.env` (`KEY=value` lines, `chmod 600`) |
+
+Both backends send the same prompts and schemas, and both log every call the same way.
+Keys are never printed, logged or written into any output. The Harbor benchmark rollouts
+(terminus-2) need an API key, so they are skipped when none is set.
 
 ## Check the shipped tasks (no API key)
 
@@ -70,13 +77,13 @@ rounds is dropped and logged in `runs/<run_id>/failed-*.txt`. It is never fixed 
 
 | Use | Model / tool |
 |---|---|
-| Proposing, writing specs and gold patches, writing tests, repair, fairness audit | `claude-opus-5-5` (Anthropic API, structured JSON output) |
+| Proposing, writing specs and gold patches, writing tests, repair, fairness audit | `claude-opus-5-5`, through headless Claude Code (`claude -p --json-schema`) or the Anthropic API |
 | Benchmark agent for difficulty rollouts | `anthropic/claude-haiku-5-5` through Harbor's `terminus-2` agent |
 | Task format and runner | Harbor 0.25.0 |
 | Build and tests inside tasks | CMake, g++ and jsoncpp's own `jsontest` framework (Ubuntu 24.04 image) |
 | Coverage for regression-test selection | gcov (`--json-format`) |
 
-The model used for each call, its token counts and its cost are recorded in `runs/<run_id>/calls.jsonl`.
+The backend and model used for each call, and its token counts, are recorded in `runs/<run_id>/calls.jsonl`. With the `claude-code` backend the calls are billed to the team's Claude plan; `cost_usd` then records what the same tokens would cost on the API.
 
 ## Team contributions
 

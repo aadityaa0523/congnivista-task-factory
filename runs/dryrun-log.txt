@@ -1,11 +1,11 @@
-17:32:58 empty-container-check: writing spec and gold
-17:33:40 empty-container-check: validate #0 -> OK (oracle 1.0, nop 0.0)
-17:35:19 empty-container-check: mutation 5/5 killed
-17:36:45 empty-container-check: cheat probes blocked: True
-17:36:45 empty-container-check: fairness audit found 0 issue(s)
-17:39:46 empty-container-check: harbor oracle=1.0 nop=0.0
+18:43:01 empty-container-check: writing spec and gold
+18:43:46 empty-container-check: validate #0 -> OK (oracle 1.0, nop 0.0)
+18:45:18 empty-container-check: mutation 5/5 killed
+18:46:46 empty-container-check: cheat probes blocked: True
+18:46:46 empty-container-check: fairness audit found 0 issue(s)
+18:50:11 empty-container-check: harbor oracle=1.0 nop=0.0
 package: ['environment', 'instruction.md', 'solution', 'task.toml', 'tests']
 harbor: {'oracle': 1.0, 'nop': 0.0} mutation: 1.0 cheats blocked: True
-pipeline_run.json task: {'instance_id': 'open-source-parsers__jsoncpp-empty-container-check', 'model': 'claude-opus-5-5', 'wall_seconds': 408, 'model_calls': 3, 'attempts': 1, 'n_input_tokens': 0, 'n_output_tokens': 0, 'n_cache_tokens': 0, 'cost_usd': 0.0}
+pipeline_run.json task: {'instance_id': 'open-source-parsers__jsoncpp-empty-container-check', 'model': 'claude-opus-5-5', 'wall_seconds': 430, 'model_calls': 3, 'attempts': 1, 'n_input_tokens': 0, 'n_output_tokens': 0, 'n_cache_tokens': 0, 'cost_usd': 0.0}
 report + bundle: /mnt/c/Users/Aadityaa/iqoo/innodata-factory/dist/DRYRUN_Track1.zip
 dry run passed

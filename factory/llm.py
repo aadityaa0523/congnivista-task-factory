@@ -1,8 +1,13 @@
 """One logged entry point for every model call: JSON out, usage and cost recorded."""
+import glob
 import hashlib
 import json
 import os
+import shutil
+import subprocess
+import tempfile
 import time
+from pathlib import Path
 
 import anthropic
 
@@ -46,9 +51,86 @@ class Ledger:
         t["cost_usd"] += rec["cost_usd"]
 
 
+def backend():
+    """'api' (Anthropic API key) or 'claude-code' (headless Claude Code on the team's own plan)."""
+    return os.environ.get("CVF_BACKEND") or ("api" if os.environ.get("ANTHROPIC_API_KEY") else "claude-code")
+
+
+def _claude_bin():
+    found = os.environ.get("CVF_CLAUDE_BIN") or shutil.which("claude") or shutil.which("claude.exe")
+    if not found:  # WSL calling the Windows install
+        found = next(iter(sorted(glob.glob("/mnt/c/Users/*/.local/bin/claude.exe"))), None)
+    if not found:
+        raise RuntimeError("Claude Code not found; install it or set CVF_CLAUDE_BIN")
+    return found
+
+
+def _host_path(p, exe):
+    """A Windows exe started from WSL needs a Windows path."""
+    if exe.endswith(".exe") and shutil.which("wslpath"):
+        return subprocess.run(["wslpath", "-w", str(p)], capture_output=True, text=True, check=True).stdout.strip()
+    return str(p)
+
+
+def _claude_code(system, user, schema, effort, model, step):
+    exe = _claude_bin()
+    config.CACHE.mkdir(parents=True, exist_ok=True)
+    work = Path(tempfile.mkdtemp(prefix="cvf-cc-", dir=config.CACHE))  # neutral cwd: no project CLAUDE.md
+    (work / "system.txt").write_text(system)
+    cmd = [exe, "-p", "--model", model, "--effort", effort, "--output-format", "json",
+           "--json-schema", json.dumps(schema), "--system-prompt-file", _host_path(work / "system.txt", exe),
+           "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence",
+           "--disable-slash-commands"]
+    waited = 0
+    for attempt in range(6):
+        p = subprocess.run(cmd, input=user, capture_output=True, text=True, cwd=work, timeout=3600,
+                           encoding="utf-8")
+        try:
+            j = json.loads(p.stdout)
+        except json.JSONDecodeError:
+            j = {"is_error": True, "result": (p.stdout + p.stderr)[-500:]}
+        if not j.get("is_error"):
+            shutil.rmtree(work, ignore_errors=True)
+            return j
+        msg = str(j.get("result", ""))
+        if "authenticate" in msg.lower() or "log in" in msg.lower() or "login" in msg.lower():
+            raise RuntimeError(f"{step}: Claude Code is not signed in ({msg}); run `claude` then /login")
+        # plan usage limit: wait for the reset (up to 6 h in total); other errors: short backoff
+        delay = 900 if "limit" in msg.lower() else 60 * (attempt + 1)
+        if waited + delay > 6 * 3600:
+            break
+        print(f"{step}: Claude Code error ({msg[:120]}); retrying in {delay // 60} min", flush=True)
+        time.sleep(delay)
+        waited += delay
+    raise RuntimeError(f"{step}: Claude Code failed: {msg[:300]}")
+
+
+def _ask_claude_code(ledger, task, step, system, user, schema, effort, model):
+    t0 = time.time()
+    j = _claude_code(system, user, schema, effort, model, step)
+    out = j.get("structured_output")
+    if out is None:
+        text = j.get("result", "").strip().removeprefix("```json").removeprefix("```").removesuffix("```")
+        out = json.loads(text)
+    u = j.get("usage", {})
+    usage = {k: u.get(k, 0) or 0 for k in ("input_tokens", "output_tokens", "cache_read_input_tokens",
+                                           "cache_creation_input_tokens")}
+    used = next(iter(j.get("modelUsage") or {}), model)
+    ledger.add(task, {
+        "task": task, "step": step, "model": used, "request_id": j.get("session_id"),
+        "backend": "claude-code", "wall_seconds": round(time.time() - t0, 1), "usage": usage,
+        # billed to the team's Claude plan; this is what the same tokens would cost on the API
+        "cost_usd": round(j.get("total_cost_usd") or cost(used, usage), 5),
+        "prompt_sha256": hashlib.sha256((system + user).encode()).hexdigest()[:16],
+    })
+    return out
+
+
 def ask_json(ledger, task, step, system, user, schema, effort="high", model=None):
     """Ask for a JSON object matching `schema`. The stable system prompt is cached."""
     model = model or os.environ.get("CVF_GEN_MODEL", config.GEN_MODEL)
+    if backend() == "claude-code":
+        return _ask_claude_code(ledger, task, step, system, user, schema, effort, model)
     t0 = time.time()
     with client().beta.messages.stream(
         model=model,

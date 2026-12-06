@@ -1,5 +1,6 @@
 """python -m factory run|report|bundle ..."""
 import argparse
+import os
 import time
 
 from . import pipeline
@@ -25,7 +26,13 @@ def main():
         from . import bundle
         print(*bundle.build(a.run_id))
     if a.cmd == "run":
-        res = pipeline.Run(a.run_id, bench=not a.no_bench, concurrency=a.concurrency).run(a.n)
+        from . import llm
+        bench = not a.no_bench
+        if bench and not os.environ.get("ANTHROPIC_API_KEY"):
+            print("no ANTHROPIC_API_KEY: skipping the Harbor benchmark rollouts (terminus-2 needs an API key)")
+            bench = False
+        print(f"generation backend: {llm.backend()}")
+        res = pipeline.Run(a.run_id, bench=bench, concurrency=a.concurrency).run(a.n)
         print(f"{len(res)} valid task(s) written to generated_tasks/")
 
 

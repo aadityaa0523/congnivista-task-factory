@@ -68,8 +68,39 @@ def offline():
     r = subprocess.run([sys.executable, str(config.ROOT / "research/organizer_kit_nyc/harness/check_structure.py"),
                         str(out)], capture_output=True, text=True)
     assert r.returncode == 0, r.stdout
+    claude_code_backend()
     print("offline checks passed")
     return t
+
+
+def claude_code_backend():
+    """The headless Claude Code backend, against a stand-in `claude` that checks its arguments."""
+    import os
+    import tempfile
+    from pathlib import Path
+    from factory import llm
+    d = Path(tempfile.mkdtemp())
+    fake = d / "claude"
+    fake.write_text("""#!/bin/sh
+case "$*" in *--json-schema*--system-prompt-file*--tools*) ;; *) echo '{"is_error":true,"result":"bad args"}'; exit 0;; esac
+read -r line
+echo '{"is_error":false,"structured_output":{"echo":"'"$line"'"},"total_cost_usd":0.0123,
+"usage":{"input_tokens":5,"output_tokens":7,"cache_read_input_tokens":11,"cache_creation_input_tokens":0},
+"modelUsage":{"claude-opus-5-5":{}},"session_id":"s1"}'
+""")
+    fake.chmod(0o755)
+    env = {k: os.environ.get(k) for k in ("CVF_CLAUDE_BIN", "CVF_BACKEND")}
+    os.environ.update(CVF_CLAUDE_BIN=str(fake), CVF_BACKEND="claude-code")
+    try:
+        led = llm.Ledger(d)
+        out = llm.ask_json(led, "t", "probe", "sys", "hello", {"type": "object"})
+    finally:
+        for k, v in env.items():
+            os.environ.pop(k, None) if v is None else os.environ.__setitem__(k, v)
+    assert out == {"echo": "hello"}, out
+    rec = json.loads((d / "calls.jsonl").read_text())
+    assert rec["backend"] == "claude-code" and rec["cost_usd"] == 0.0123 and rec["model"] == "claude-opus-5-5"
+    assert led.totals["t"]["n_input_tokens"] == 16, led.totals
 
 
 def docker(t):

@@ -81,6 +81,7 @@ All other code in `factory/` was written for this project.
 - **Generation: `claude-opus-5-5`.** Spec, gold patch and tests must agree byte for byte on a C++ code base of about 67k characters, which is given in full and cached. A stronger model means fewer repair rounds, and repair rounds cost far more than the price difference.
 - **Benchmark: `claude-haiku-5-5` through `terminus-2`.** This is the agent and model the organizer's benchmark guide names, so difficulty numbers are comparable with other teams'.
 - **Structured output.** Every call has a JSON schema, so parsing never fails silently.
+- **Two backends, one interface.** `llm.ask_json` sends each call either to the Anthropic API or to headless Claude Code (`claude -p --json-schema ... --tools ""`), which runs on the team's Claude plan with no API key. Prompts, schemas and logging are identical; only billing differs. Claude Code runs from a neutral working directory with no tools, settings or MCP servers, so it sees only the prompt.
 - **Logging.** Each call's request ID, tokens and cost go to `calls.jsonl`, and per-task totals go to `pipeline_run.json`.
 
 ## 5. Variation strategy
