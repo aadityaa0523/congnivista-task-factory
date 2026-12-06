@@ -66,9 +66,13 @@ def offline():
     assert set(changed) == {"include/json/value.h", "src/lib_json/json_value.cpp"}
     out = config.RUNS / "selftest" / t.iid
     package.write(t, out, generate.test_ids(TESTS), ["jsoncpp_test::ValueTest/null"])
-    r = subprocess.run([sys.executable, str(config.ROOT / "research/organizer_kit_nyc/harness/check_structure.py"),
-                        str(out)], capture_output=True, text=True)
-    assert r.returncode == 0, r.stdout
+    kit = config.ROOT / "research/organizer_kit_nyc/harness/check_structure.py"  # organizers' checker, not shipped
+    if kit.exists():
+        r = subprocess.run([sys.executable, str(kit), str(out)], capture_output=True, text=True)
+        assert r.returncode == 0, r.stdout
+    for f in ("instruction.md", "task.toml", "environment/Dockerfile", "solution/solve.sh", "tests/test.sh",
+              "tests/fail_to_pass.json", "tests/pass_to_pass.json"):
+        assert (out / f).exists(), f
     claude_code_backend()
     equivalent_mutant_gate()
     print("offline checks passed")

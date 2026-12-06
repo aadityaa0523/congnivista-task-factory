@@ -34,7 +34,7 @@ def build(source, k=3, out=None, workers=2):
 
     with ThreadPoolExecutor(workers) as ex:
         rows = list(ex.map(one, tasks))
-    res = {"source": str(source), "source_commit": commit, "k": k, "harbor": "0.25.0",
+    res = {"source": "fresh clone" if source != config.ROOT.resolve() else "working tree", "source_commit": commit, "k": k, "harbor": "0.25.0",
            "wall_seconds": round(time.time() - t0), "tasks": rows,
            "all_pass": bool(rows) and all(r["pass"] for r in rows)}
     (out / "repeatability.json").write_text(json.dumps(res, indent=1))
