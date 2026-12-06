@@ -13,3 +13,4 @@ runs/selftest/
 dist/
 runs/dryrun/
 runs/*/tamper/
+submission/deck/png/

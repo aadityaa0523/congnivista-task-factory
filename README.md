@@ -11,7 +11,7 @@ Every task the pipeline ships has passed these checks, all run without a human:
 - **Fair:** a separate reviewer reads only the statement and the tests, and flags any rule that the tests check but the statement never says.
 - **Novel:** the feature exists neither at the base commit, nor on upstream `master`, nor in any of the 846 upstream pull requests.
 
-Team CONGNIVISTA: Aadityaa H (lead) and Pulkit Jain.
+Team CONGNIVISTA: Aadityaa H (lead), Pulkit Jain and Kanak Malpani.
 
 ## What is in this folder
 
@@ -82,3 +82,4 @@ The model used for each call, its token counts and its cost are recorded in `run
 
 - **Aadityaa H:** pipeline design and code, grader, validation gates, evidence and report.
 - **Pulkit Jain:** _to be filled in by the team before submission._
+- **Kanak Malpani:** _to be filled in by the team before submission._

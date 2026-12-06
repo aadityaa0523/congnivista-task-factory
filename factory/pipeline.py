@@ -64,8 +64,11 @@ class Run:
         for rnd in range(2):
             m = mutate.run(task, pkg, self.dir / "mutants" / task.iid)
             log(f"{task.slug}: mutation {m['killed']}/{m['viable']} killed")
-            if m["score"] is None or m["score"] >= config.MIN_MUTATION_SCORE or rnd == 1:
+            if m["score"] is None or m["score"] >= config.MIN_MUTATION_SCORE:
                 return m, res, pkg
+            if rnd == 1:
+                raise RuntimeError(f"mutation score {m['score']} still below "
+                                   f"{config.MIN_MUTATION_SCORE} after strengthening the tests")
             surv = "\n".join(f"- {x['path']}:{x['line']}: `{x['from']}` -> `{x['to']}`"
                              for x in m["mutants"] if x["status"] == "survived")
             extra = ("\n===== Surviving mutants (the tests still pass when the reference "
