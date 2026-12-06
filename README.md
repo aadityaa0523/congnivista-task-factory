@@ -114,5 +114,5 @@ The backend and model used for each call, and its token counts, are recorded in 
 ## Team contributions
 
 - **Aadityaa H:** pipeline design and code, grader, validation gates, evidence and report.
-- **Pulkit Jain:** _to be filled in by the team before submission._
-- **Kanak Malpani:** _to be filled in by the team before submission._
+- **Pulkit Jain:** research: rival entries, Harbor 0.25, jsoncpp and the judging criteria.
+- **Kanak Malpani:** feature ideas and variation axes for jsoncpp; idea deck and walkthrough video.
