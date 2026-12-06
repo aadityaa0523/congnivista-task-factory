@@ -22,7 +22,13 @@ def main():
     rr.add_argument("--source", default=".", help="a copy of the submission, e.g. a fresh clone")
     rr.add_argument("-k", type=int, default=3)
     sub.add_parser("deepmut", help="grade every possible mutant of each shipped gold patch")
+    dp = sub.add_parser("difficulty", help="Claude Code attempts each shipped task from its statement")
+    dp.add_argument("--only", help="one task (substring of its name); writes under runs/difficulty/")
+    dp.add_argument("-k", type=int, nargs=2, default=[3, 1], metavar=("HAIKU", "OPUS"))
     a = ap.parse_args()
+    if a.cmd == "difficulty":
+        from . import solve
+        solve.build(k=tuple(a.k), only=a.only)
     if a.cmd == "deepmut":
         from . import deepmut
         print("mutation score:", deepmut.build()["score"])

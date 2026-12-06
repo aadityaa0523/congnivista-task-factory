@@ -1,0 +1,23 @@
+[title]
+Hi, we are team CONGNIVISTA: Aadityaa, Pulkit and Kanak. This is our entry for challenge one of the Innodata A I Hackathon, the coding task factory. Our pipeline turns the jsoncpp library, pinned at tag one point nine point eight, into Harbor feature tasks. Before a task ships, the pipeline proves it is valid, novel, cheat-proof and fair, and no human edits any task.
+
+[pipeline]
+Here is the pipeline. Claude Opus five point five proposes fifteen features across five parts of the library: the reader's dialect, reader limits, writer format, value algorithms, and features that cross modules. A novelty gate drops anything already in the code, on upstream master, or in any of eight hundred and forty six upstream pull requests. For each feature left, the model writes a specification with numbered rules and a reference patch. A second call writes hidden tests from the specification alone, without ever seeing the patch. Then every task must pass the gates in Docker: the oracle scores one and the empty solution scores zero, a mutation gate, three cheat probes, a fairness audit, and Harbor itself.
+
+[novelty]
+These are the real fifteen proposals from our run. The novelty gate rejected 2 of them. Value contains pattern clashed with an existing contains identifier, on master and in eight pull requests. Path quoted keys clashed with toString. A feature that already exists upstream can never become a task.
+
+[runlog]
+This is the real log of our final run on the sixth of December. Max string length failed its first validation: the oracle scored only zero point eight seven. The pipeline fed the failing tests and the build log back to the model, and the next attempt passed every gate. Align member values went the other way. Its tests killed only two of six mutants, so after one strengthening round the pipeline dropped it. Natural order compare was dropped at seventy eight percent. Failures are logged and never fixed by hand. 5 tasks shipped, one from each part of the library.
+
+[task]
+Here is one shipped task. The statement defines the public interface and numbered rules. Rule four says length is counted in UTF-8 bytes after escape decoding, not in source characters. Every hidden test names the rules it covers, like this one for rule five, so a reviewer can trace each test back to the specification. Fail to pass lists 18 feature tests. Pass to pass holds 39 existing jsoncpp tests, chosen by code coverage of the functions the patch changes.
+
+[harbor]
+Now Harbor, run on a shipped package exactly as a judge would run it. The oracle agent applies the reference solution and scores one point zero. The nop agent changes nothing and scores zero. Then we reran all five tasks from a fresh clone of our repository, three times each for oracle and nop. 30 out of 30 trials gave the expected reward.
+
+[evidence]
+Beyond the gate's sample, we graded every mutant our engine can make: 95 of 103 are killed. All 15 cheat probes, which fake test results or plant prebuilt binaries, score zero. To check the tasks are fair, Claude Code attempted each one from its statement alone, without the tests. 20 of 20 attempts were graded correct by the hidden tests, so every rule is learnable from the statement. The whole run cost 13.79 dollars at A P I prices, 2.76 dollars per valid task, and we paid nothing, because it ran on a Claude plan.
+
+[close]
+Everything you saw is in the repository: the five task packages, evidence for each task, the validation report, the repeatability and mutation proofs, and the technical write-up. A judge can rerun every check with one command. Thank you.

@@ -58,6 +58,8 @@ with type, default and what validate() accepts)
 exact output bytes, exact parse results and parse() return values, ordering, positions, empty \
 and nested containers, invalid settings, interaction with existing settings)
    ## Compatibility (defaults leave existing behaviour byte-for-byte unchanged)
+   Write every JSON escape as its source text (for example `"\\u00e9"` or `"\\n"`), never as the \
+decoded character: the statement must show the exact bytes the parser reads.
    ## Examples (2-4 short input/output examples consistent with the rules)
    Do not mention tests, test files or a reference solution. Do not prescribe an algorithm or \
 private helpers. Never require exact human-readable error message wording.
@@ -117,6 +119,15 @@ def rule_trace(test_code):
     return trace
 
 
+# typographic characters a statement may use; anything else non-ASCII is usually a decoded JSON escape
+TYPOGRAPHIC = set("→←↔–—…‘’“”•×≤≥≠±·")
+
+
+def decoded_chars(text):
+    """Non-ASCII characters in a statement that are not typography (e.g. an escape the model meant as source)."""
+    return sorted({c for c in text if ord(c) > 127 and c not in TYPOGRAPHIC})
+
+
 def bad_paths(edits):
     return [e["path"] for e in edits if e["path"].startswith(("src/test_lib_json", "test/"))]
 
@@ -163,6 +174,15 @@ class Task:
             problems = self.set_gold(fix["gold_edits"])
             if problems or not self.gold.strip():
                 raise RuntimeError("gold edits do not apply: " + "; ".join(problems))
+        odd = decoded_chars(self.instruction)
+        if odd:
+            self.attempts += 1
+            fix = self.ask("statement_fix", f"Task statement:\n{self.instruction}\n\nIt contains the characters "
+                           f"{' '.join(map(repr, odd))}. Where one stands for a JSON escape or other source text, "
+                           "write the source text instead (for example \\u00e9). Change nothing else.",
+                           {"type": "object", "properties": {"instruction_md": {"type": "string"}},
+                            "required": ["instruction_md"], "additionalProperties": False})
+            self.instruction = fix["instruction_md"]
 
     # -- tests -------------------------------------------------------------
     def write_tests(self):

@@ -1,0 +1,104 @@
+{
+ "cmd": [
+  "harbor",
+  "run",
+  "-p",
+  "generated_tasks/open-source-parsers__jsoncpp-max-string-length",
+  "-a",
+  "nop",
+  "-o",
+  "/tmp/hv/nop"
+ ],
+ "exit": 0,
+ "seconds": 99.0,
+ "lines": [
+  {
+   "t": 0.0,
+   "text": "$ harbor run -p generated_tasks/open-source-parsers__jsoncpp-max-string-length -a nop -o /tmp/hv/nop"
+  },
+  {
+   "t": 84.46,
+   "text": "  1/1 Mean: 0.000 \u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501 0:01:19 0:00:00"
+  },
+  {
+   "t": 84.47,
+   "text": "adhoc \u2022 nop"
+  },
+  {
+   "t": 84.47,
+   "text": "\u250f\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2533\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2533\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2513"
+  },
+  {
+   "t": 84.47,
+   "text": "\u2503 Trials \u2503 Exceptions \u2503  Mean \u2503"
+  },
+  {
+   "t": 84.47,
+   "text": "\u2521\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2547\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2547\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2529"
+  },
+  {
+   "t": 84.47,
+   "text": "\u2502      1 \u2502          0 \u2502 0.000 \u2502"
+  },
+  {
+   "t": 84.47,
+   "text": "\u2514\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2518"
+  },
+  {
+   "t": 84.47,
+   "text": ""
+  },
+  {
+   "t": 84.47,
+   "text": "\u250f\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2533\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2513"
+  },
+  {
+   "t": 84.47,
+   "text": "\u2503 Reward \u2503 Count \u2503"
+  },
+  {
+   "t": 84.47,
+   "text": "\u2521\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2547\u2501\u2501\u2501\u2501\u2501\u2501\u2501\u2529"
+  },
+  {
+   "t": 84.47,
+   "text": "\u2502 0.0    \u2502     1 \u2502"
+  },
+  {
+   "t": 84.47,
+   "text": "\u2514\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2534\u2500\u2500\u2500\u2500\u2500\u2500\u2500\u2518"
+  },
+  {
+   "t": 84.47,
+   "text": ""
+  },
+  {
+   "t": 84.47,
+   "text": "Job Info"
+  },
+  {
+   "t": 84.47,
+   "text": "Total runtime: 1m 20s"
+  },
+  {
+   "t": 84.47,
+   "text": "Results written to /tmp/hv/nop/2026-12-06__22-09-49/result.json"
+  },
+  {
+   "t": 84.47,
+   "text": "Inspect results by running `harbor view /tmp/hv/nop`"
+  },
+  {
+   "t": 84.47,
+   "text": "Share results by running `harbor upload /tmp/hv/nop/2026-12-06__22-09-49`"
+  },
+  {
+   "t": 84.47,
+   "text": ""
+  },
+  {
+   "t": 91.66,
+   "text": "22:11:18 - LiteLLM:WARNING: get_model_cost_map.py:448 - LiteLLM: Failed to fetch remote model cost map from https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json: error fetching https://raw.githubusercontent.com/BerriAI/litellm/main/model_prices_and_context_window.json: upstream request timed out: deadline has elapsed. Falling back to local backup."
+  }
+ ]
+}

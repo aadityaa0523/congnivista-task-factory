@@ -17,3 +17,6 @@ submission/deck/png/
 runs/repeat/
 runs/deepmut/
 submission/deck/template.pptx
+submission/video/build/
+submission/video/*.mp4
+runs/difficulty/

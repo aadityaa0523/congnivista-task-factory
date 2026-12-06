@@ -56,6 +56,7 @@ def offline():
                                         "feature::EmptyContainerTest/NonEmptyObject",
                                         "feature::EmptyContainerTest/Scalars"]
     assert generate.rule_trace(TESTS)["feature::EmptyContainerTest/NonEmptyObject"] == ["R1", "R2"]
+    assert generate.decoded_chars("a → b – c") == [] and generate.decoded_chars('source `"é"`') == ["é"]
     assert generate.bad_paths([{"path": "src/test_lib_json/main.cpp"}]) == ["src/test_lib_json/main.cpp"]
     cands = mutate.candidates(t.gold)
     assert len(cands) >= 4 and any("||" in c[3] for c in cands) and any("true" in c[3] for c in cands), cands

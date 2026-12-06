@@ -28,7 +28,7 @@ propose (15 ideas, 5 axes) -> novelty gate -> spec + gold patch -> blind tests
 | Fairness | `audit.py` | A reviewer sees only the statement and the tests. It lists any behaviour the tests check but the statement does not state, and returns a revised statement. |
 | Regression set | `mine.py`, `coverage_probe.py` | A gcov map links each of the 127 existing tests to the functions it runs. Pass-to-pass is the set of existing tests that run a function the gold patch changes, so regressions are checked where they can happen. |
 | Benchmark + harden | `harbor_run.py` | Harbor runs `terminus-2` with `claude-haiku-5-5` three times. If it solves the task 2 or more times, the model makes one hardening attempt. That attempt must pass every gate again, otherwise the previous valid version is kept. |
-| Post-run checks | `repeat.py`, `deepmut.py` | `factory repeat` reruns Harbor oracle and nop k times on every shipped task from any copy of the submission (`REPEATABILITY.md`). `factory deepmut` grades every mutant the engine can make, not the gate's sample of 12 (`DEEP_MUTATION.md`). Neither calls a model. |
+| Post-run checks | `repeat.py`, `deepmut.py`, `solve.py` | `factory repeat` reruns Harbor oracle and nop k times on every shipped task from any copy of the submission (`REPEATABILITY.md`). `factory deepmut` grades every mutant the engine can make, not the gate's sample of 12 (`DEEP_MUTATION.md`). Neither calls a model. `factory difficulty` has headless Claude Code attempt each task from its statement alone (file tools only) and grades the patch with the hidden tests (`DIFFICULTY.md`). |
 
 ### Reward
 
